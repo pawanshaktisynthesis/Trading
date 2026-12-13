@@ -33,6 +33,7 @@ average; no price stop-loss.
 | Trailing or fixed price stop-loss on momentum | Cost more than half the return: stops sell the dip that winners recover from |
 | Market-breadth gate (no buys when few stocks are above their 200-day average) | Worst fall improved only 2 to 4 points; stricter versions made the worst year worse |
 | TimesFM 2.5 price forecasts (16,632 forecasts, 2019-2026) | Direction right 50.1% against 51.4% for "always up"; rank correlation +0.001; range no better than plain volatility |
+| A Rs 5,000 budget, as 1 stock, 2 stocks or 5 slots of Rs 1,000 | -1.3%, +3.5% and +9.6% a year against 10.6% for Nifty; worst falls -80% to -58%; the 5-slot version paid Rs 8,459 in charges on a Rs 5,000 start |
 | Intraday opening-range breakout | -0.26% a trade after charges, 148,405 trades |
 | Intraday gap and go | -0.61% a trade |
 | Intraday first-hour strength | -0.34% a trade |
