@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --paper: #edf0f5; --surface: #ffffff; --ink: #111c33; --muted: #5b6680; --rule: #d5dae4;
+  --buy: #0a7d5a; --sell: #c4352b; --warn: #8a5a0b; --warn-bg: #fdf3dc;
+  --series-1: #257de0; --series-2: #f47230;
+  --display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #0e1422; --surface: #161e30; --ink: #e8ecf4; --muted: #93a0b8; --rule: #26314a;
+    --buy: #2fbf8f; --sell: #f0716a; --warn: #f0c36a; --warn-bg: #2c2412;
+    --series-1: #338ced; --series-2: #e76624;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
+h1, h2 { font-family: var(--display); margin: 0; letter-spacing: -0.02em; }
+h1 { font-size: clamp(2.4rem, 7vw, 4.2rem); font-weight: 800; line-height: 0.95; }
+h2 { font-size: 1.35rem; font-weight: 500; margin-bottom: 12px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.up { color: var(--buy); } .down { color: var(--sell); }
+
+.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
+  font-size: 0.875rem; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
+.brand { font-family: var(--display); font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; }
+.regime { display: inline-flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 99px;
+  border: 1px solid currentColor; font-weight: 600; }
+.regime::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+
+.hero { padding: 40px 0 8px; }
+.hero p { max-width: 56ch; margin: 14px 0 0; color: var(--muted); }
+.slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; margin: 28px 0 8px; }
+/* order slip: torn-off ticket with a perforated top edge */
+.slip { position: relative; background: var(--surface); padding: 26px 20px 18px; border-radius: 0 0 6px 6px;
+  -webkit-mask: radial-gradient(circle 5px at 9px 0, #0000 98%, #000) -9px 0 / 18px 100%;
+  mask: radial-gradient(circle 5px at 9px 0, #0000 98%, #000) -9px 0 / 18px 100%; }
+.slip .stamp { position: absolute; top: 22px; right: 16px; font: 800 0.95rem var(--display); letter-spacing: 0.14em;
+  padding: 3px 9px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(6deg); }
+.slip.buy .stamp { color: var(--buy); } .slip.sell .stamp { color: var(--sell); }
+.slip .sym { font: 800 1.7rem/1.1 var(--display); letter-spacing: -0.02em; padding-right: 76px; overflow-wrap: anywhere; }
+.slip .do { margin: 4px 0 14px; font-weight: 600; }
+.slip dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; font-size: 0.9rem;
+  border-top: 1px dashed var(--rule); padding-top: 12px; }
+.slip dt { color: var(--muted); } .slip dd { margin: 0; text-align: right; font-family: var(--mono); font-weight: 500; }
+.slip .why { margin: 12px 0 0; font-size: 0.82rem; color: var(--muted); }
+.none { background: var(--surface); border-radius: 6px; padding: 22px 20px; font-size: 1.05rem; margin: 28px 0 8px; }
+
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--rule);
+  border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin: 32px 0; }
+.strip div { background: var(--surface); padding: 14px 16px; }
+.strip span { display: block; font-size: 0.78rem; color: var(--muted); }
+.strip b { font: 600 1.25rem var(--mono); font-variant-numeric: tabular-nums; }
+
+section { margin-top: 40px; }
+.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; }
+.cols > * { min-width: 0; }
+@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } td, th { padding: 8px 5px; } }
+.card { background: var(--surface); border-radius: 6px; padding: 16px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th { text-align: right; font-weight: 500; color: var(--muted); font-size: 0.78rem; padding: 6px 10px; white-space: nowrap; }
+td { text-align: right; padding: 9px 10px; border-top: 1px solid var(--rule); font-family: var(--mono);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td:first-child { font-family: var(--body); font-weight: 600; white-space: normal; }
+.note { font-size: 0.82rem; color: var(--muted); margin: 10px 0 0; }
+ul.plain { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
+ul.plain li { padding: 9px 0; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; gap: 12px; }
+ul.plain li:first-child { border-top: 0; }
+.alert { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 12px 16px; margin-top: 20px; font-size: 0.9rem; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.82rem; margin-bottom: 6px; }
+.legend i { display: inline-block; width: 18px; height: 2px; vertical-align: middle; margin-right: 6px; }
+#chart { position: relative; }
+#chart svg { display: block; width: 100%; height: 300px; outline-offset: 4px; }
+#chart text { font: 11px var(--mono); fill: var(--muted); }
+#tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 6px; padding: 8px 10px; font-size: 0.8rem; white-space: nowrap; display: none; }
+#tip b { font-family: var(--mono); }
+#tip i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+details { margin-top: 10px; font-size: 0.85rem; } summary { cursor: pointer; color: var(--muted); }
+footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 0.82rem; color: var(--muted); }
+footer p { max-width: 78ch; }
+:focus-visible { outline: 2px solid var(--series-1); }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const D = /*DATA*/null;
+const inr = (n, d = 0) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x, d = 1) => (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const day = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+// tiny DOM builder: everything goes in as text nodes, never as HTML
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  for (const k of kids.flat()) if (k != null) el.append(k);
+  return el;
+}
+const svg = (tag, attrs) => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v); return el; };
+const table = (heads, rows) => h("div", { class: "scroll" }, h("table", null,
+  h("thead", null, h("tr", null, heads.map(t => h("th", { scope: "col" }, t)))),
+  h("tbody", null, rows.map(r => h("tr", null, r.map(c => c instanceof Node ? c : h("td", null, c)))))));
+const pnlCell = v => h("td", { class: v >= 0 ? "up" : "down" }, (v >= 0 ? "+" : "−") + inr(Math.abs(v)));
+
+function slip(o) {
+  if (o.side === "SELL") return h("article", { class: "slip sell" }, h("span", { class: "stamp" }, "SELL"),
+    h("div", { class: "sym" }, o.symbol), h("p", { class: "do" }, `Sell all ${o.qty} shares at the open`),
+    h("dl", null, h("dt", null, "Last close"), h("dd", null, inr(o.ref, 2)),
+      h("dt", null, "Then"), h("dd", null, "cancel its GTT")),
+    h("p", { class: "why" }, "Why: " + o.reason + "."));
+  const amount = o.qty * o.ref, risk = o.qty * (o.ref - o.stop);
+  return h("article", { class: "slip buy" }, h("span", { class: "stamp" }, "BUY"),
+    h("div", { class: "sym" }, o.symbol), h("p", { class: "do" }, `Buy ${o.qty} share${o.qty > 1 ? "s" : ""} at the open`),
+    h("dl", null,
+      h("dt", null, "Price near"), h("dd", null, inr(o.ref, 2)),
+      h("dt", null, "Amount"), h("dd", null, "≈ " + inr(amount)),
+      h("dt", null, "Stop-loss (set a GTT)"), h("dd", null, inr(o.stop, 2)),
+      h("dt", null, "Loss if stopped"), h("dd", null, "≈ " + inr(risk)),
+      h("dt", null, "Skip if it opens above"), h("dd", null, inr(o.ref * (1 + D.max_gap_pct / 100), 2))),
+    h("p", { class: "why" }, "Why: " + o.reason + "."));
+}
+
+function chart(box, curve) {
+  const tip = h("div", { id: "tip", role: "status" });
+  const draw = () => {
+    const W = box.clientWidth, H = 300, m = { t: 12, r: 96, b: 24, l: 40 };
+    const max = Math.max(...curve.map(r => Math.max(r[1], r[2]))), top = Math.ceil(max / 100) * 100;
+    const x = i => m.l + i / (curve.length - 1) * (W - m.l - m.r), y = v => H - m.b - v / top * (H - m.t - m.b);
+    const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img",
+      "aria-label": "Growth of ₹100: strategy versus Nifty 50. Arrow keys move the readout." });
+    for (let v = 0; v <= top; v += top / 4) {
+      s.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--rule)" }));
+      const t = svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }); t.textContent = v; s.append(t);
+    }
+    let lastYear = "", lastX = -99;
+    curve.forEach((r, i) => { const yr = r[0].slice(0, 4);
+      if (yr !== lastYear && i && x(i) - lastX > 44) { const t = svg("text", { x: x(i), y: H - 6, "text-anchor": "middle" });
+        t.textContent = yr; s.append(t); lastX = x(i); } lastYear = yr; });
+    const end = curve[curve.length - 1]; let ys = [y(end[1]), y(end[2])];
+    if (Math.abs(ys[0] - ys[1]) < 14) ys = ys[0] < ys[1] ? [ys[0] - 7, ys[1] + 7] : [ys[0] + 7, ys[1] - 7];
+    [[1, "Strategy", "var(--series-1)"], [2, "Nifty 50", "var(--series-2)"]].forEach(([k, name, color], j) => {
+      s.append(svg("path", { d: curve.map((r, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(r[k]).toFixed(1)).join(""),
+        fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round" }));
+      const t = svg("text", { x: W - m.r + 8, y: ys[j] + 4, style: "fill: var(--ink)" });
+      t.textContent = `${name} ${Math.round(end[k])}`; s.append(t);
+    });
+    const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--muted)", "stroke-dasharray": "3 3", visibility: "hidden" });
+    s.append(cross);
+    let at = curve.length - 1;
+    const show = i => { at = Math.max(0, Math.min(curve.length - 1, i)); const r = curve[at];
+      cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at)); cross.setAttribute("visibility", "visible");
+      tip.replaceChildren(h("div", { class: "muted" }, day(r[0])),
+        h("div", null, h("i", { style: "background:var(--series-1)" }), h("b", null, r[1]), " Strategy"),
+        h("div", null, h("i", { style: "background:var(--series-2)" }), h("b", null, r[2]), " Nifty 50"));
+      tip.style.display = "block"; tip.style.left = Math.min(x(at) + 12, W - 170) + "px"; };
+    const hide = () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+    s.addEventListener("pointermove", e => { const b = s.getBoundingClientRect();
+      show(Math.round((e.clientX - b.left - m.l) / (W - m.l - m.r) * (curve.length - 1))); });
+    s.addEventListener("pointerleave", hide); s.addEventListener("blur", hide);
+    s.addEventListener("keydown", e => { if (e.key === "ArrowLeft") show(at - 1); if (e.key === "ArrowRight") show(at + 1); });
+    box.replaceChildren(s, tip);
+  };
+  draw(); addEventListener("resize", draw);
+}
+
+function render() {
+  const app = document.getElementById("app"), bt = D.backtest;
+  const invested = D.positions.reduce((a, p) => a + p.qty * p.last, 0);
+  const held = new Set(D.orders.map(o => o.symbol));
+  app.append(...[
+    h("header", { class: "top" }, h("span", { class: "brand" }, "Trading Desk · NSE"),
+      h("span", { class: "regime " + (D.risk_on ? "up" : "down") },
+        D.risk_on ? "Market in uptrend: new buys allowed" : "Market in downtrend: no new buys"),
+      h("span", { class: "muted num" }, `Nifty ${D.nifty.toLocaleString("en-IN")} vs 200-day avg ${D.nifty_200dma.toLocaleString("en-IN")}`)),
+    h("div", { class: "hero" }, h("h1", null, "Next market open"),
+      h("p", null, `Orders to place at 9:15 am on the next trading day, worked out from the close of ${day(D.date)} for a budget of ${inr(D.budget)}.`),
+      D.orders.length ? h("div", { class: "slips" }, D.orders.map(slip))
+        : h("div", { class: "none" }, D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
+          : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.")),
+    D.budget < 25000 ? h("div", { class: "alert" }, `With ${inr(D.budget)}, the ₹16 demat charge on every sale and whole-share sizing eat most of the edge. In testing, budgets under ₹25,000 barely broke even.`) : null,
+    h("div", { class: "strip" },
+      h("div", null, h("span", null, "Portfolio value"), h("b", null, inr(D.equity))),
+      h("div", null, h("span", null, "Cash"), h("b", null, inr(D.cash))),
+      h("div", null, h("span", null, "In stocks"), h("b", null, inr(invested))),
+      h("div", null, h("span", null, "Since start"), h("b", { class: D.equity >= D.budget ? "up" : "down" }, pct(D.equity / D.budget - 1)))),
+    h("section", { class: "cols" },
+      h("div", null, h("h2", null, "Holdings"),
+        D.positions.length ? h("div", { class: "card" }, table(["Stock", "Qty", "Stop-loss", "Last", "P&L", "Bought at", "Since"],
+          D.positions.map(p => [p.symbol + (held.has(p.symbol) ? " (selling)" : ""), p.qty, inr(p.stop, 2), inr(p.last, 2),
+            pnlCell((p.last - p.entry) * p.qty), inr(p.entry, 2), day(p.entry_date)])),
+          h("p", { class: "note" }, "Keep a GTT sell order at each stop-loss. Stops only move up; when one changes, update the GTT."))
+        : h("div", { class: "card muted" }, "Nothing held yet. The first buys show up as order slips above.")),
+      h("div", null, h("h2", null, "Next in line"),
+        h("div", { class: "card" }, D.watchlist.length ? h("ul", { class: "plain" }, D.watchlist.map(w =>
+          h("li", null, h("span", null, h("b", null, w.symbol), " ", h("span", { class: "muted num" }, inr(w.close, 2))),
+            h("span", { class: "num up" }, pct(w.mom, 0))))) : h("span", { class: "muted" }, "No stock is in an uptrend right now."),
+          h("p", { class: "note" }, "Strongest uptrends by 6-month gain. Bought when a slot frees up and the price fits the budget.")))),
+    h("section", null, h("h2", null, "Would this have worked?"),
+      h("div", { class: "card" },
+        h("div", { class: "legend" }, h("span", null, h("i", { style: "background:var(--series-1)" }), "Strategy"),
+          h("span", null, h("i", { style: "background:var(--series-2)" }), "Nifty 50 (buy and hold)"),
+          h("span", { class: "muted" }, "₹100 invested in " + bt.from.slice(0, 4))),
+        h("div", { id: "chart" }),
+        table(["", "Strategy", "Nifty 50"], [
+          ["Yearly return", pct(bt.cagr), pct(bt.nifty_cagr)],
+          ["Worst fall from a peak", pct(bt.max_dd), pct(bt.nifty_dd)],
+          [`${inr(bt.start)} became`, inr(bt.final), inr(bt.start * bt.curve[bt.curve.length - 1][2] / 100)]]),
+        h("p", { class: "note" }, `${bt.trades} trades from ${day(bt.from)} to ${day(bt.to)}, costs included. ${Math.round(bt.win_rate * 100)}% were winners; ` +
+          `the average winner made ${inr(bt.avg_win)} and the average loser lost ${inr(-bt.avg_loss)}. Expect to lose on most trades and to sit through falls of a quarter of the account. ` +
+          `Tested only on stocks that are large today, which flatters the result; real returns will be lower.`),
+        h("details", null, h("summary", null, "Year-end values as a table"),
+          table(["Year end", "Strategy", "Nifty 50"], bt.curve.filter((r, i, a) => i === a.length - 1 || a[i + 1][0].slice(0, 4) !== r[0].slice(0, 4))
+            .map(r => [r[0].slice(0, 4), r[1], r[2]]))))),
+    h("section", { class: "cols" },
+      h("div", null, h("h2", null, "Closed trades"),
+        h("div", { class: "card" }, D.trades.length ? table(["Stock", "Qty", "In", "Out", "P&L", "Why sold"],
+          D.trades.map(t => [t.symbol, t.qty, inr(t.entry, 2), inr(t.exit, 2), pnlCell(t.pnl), t.reason]))
+          : h("span", { class: "muted" }, "No trades closed yet."))),
+      h("div", null, h("h2", null, "Recent activity"),
+        h("div", { class: "card" }, D.events.length ? h("ul", { class: "plain" }, D.events.map(e =>
+          h("li", null, h("span", null, h("b", null, e.symbol), " ", e.text), h("span", { class: "muted num" }, e.date.slice(5)))))
+          : h("span", { class: "muted" }, "Nothing has happened yet.")))),
+    h("footer", null,
+      h("p", null, `Updated ${D.generated}. Scans ${D.universe} large NSE stocks after each close. ` +
+        (D.failed.length ? `No data today for: ${D.failed.join(", ")}. ` : "") +
+        "It buys the strongest stocks in an uptrend, risks a fixed slice of the account on each, and sells on a trailing stop-loss or a close below the 50-day average."),
+      h("p", null, "The portfolio shown is a model that assumes every order was filled at the open. This is a rule-based tool for your own decisions, not investment advice from a SEBI-registered adviser. It places no orders. You can lose money."))].filter(Boolean));
+  chart(document.getElementById("chart"), bt.curve);
+}
+if (D) render(); else document.getElementById("app").textContent = "No data yet. Run bot.py to build this page.";
+</script>
+</body>
+</html>
