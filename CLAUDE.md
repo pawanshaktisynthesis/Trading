@@ -29,7 +29,8 @@ let a forecast change a buy or sell.
 
 ## Daily brief
 
-When the scheduled morning message arrives, or the user asks "what should I do today":
+A scheduled task ("Trading desk morning brief", weekdays 8:07 am IST) sends a message into the user's desk
+conversation. When it arrives, or the user asks "what should I do today":
 
 1. Read Upstox (holdings, positions, funds). If the connector fails, say the user needs to log in to Upstox in
    Claude again, and carry on with the holdings last read in this conversation, labelled with their date.
@@ -60,8 +61,8 @@ say so and let the user decide to skip; skipping a buy is always allowed, invent
 
 ## Privacy
 
-The account data is private: show it to the user in chat, but never put it in this repo, a commit message, a
-web search query or any other outside service.
+The account data is private: show it to the user in chat, but never put it in this repo, a commit message or
+any outside service. A news search may name a company; it must never carry quantities, prices paid, funds or P&L.
 
 ## Changing the rules
 
