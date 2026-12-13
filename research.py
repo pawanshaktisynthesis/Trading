@@ -1,4 +1,4 @@
-"""Rebuild backtest.json: the track record shown on the dashboard.
+"""Rebuild backtest.json: the rules' track record, quoted by the desk.
 
 Run it by hand now and then (it downloads about 880 stocks): python research.py
 It tests the live rules on every stock that has been in the Nifty 500 since 2015 and still has
@@ -22,7 +22,7 @@ def build(frames, nifty):
     out = []
     for budget in BUDGETS:
         c = dict(cfg, budget=budget)
-        out.append(bot.backtest(P, bot.indicators(P, nifty, c, member), nifty, c, dict(listed.values)))
+        out.append(bot.backtest(P, bot.indicators(P, nifty, c, member), nifty, c, dict(zip(listed["symbol"], listed["industry"]))))
     return json.loads(json.dumps(out, default=float))
 
 

@@ -1,12 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "app.py": {
-      "maxDuration": 300,
-      "excludeFiles": "{test_*.py,research.py,public/**,.data/**}"
-    }
-  },
-  "crons": [
-    { "path": "/api/cron", "schedule": "30 12 * * 1-5" }
-  ]
+  "git": { "deploymentEnabled": false }
 }

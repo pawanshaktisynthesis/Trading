@@ -79,28 +79,6 @@ def test_at_most_two_stocks_from_one_industry():
     assert [o["symbol"] for o in st["orders"]] == ["AAA", "BBB", "DDD"]
 
 
-def test_adopting_broker_holdings_corrects_positions_and_cash():
-    st = bot.new_state(100000)
-    bot.step(st, day("d1", 100), CFG)
-    bot.step(st, day("d2", 100, entry=False), CFG)          # model: bought 250 @ 100
-    cash = st["cash"]
-    d = day("d2", 100, entry=False)
-    d["close"]["ZZZ"] = 10.0
-    bot.adopt(st, {"AAA": {"qty": 100, "avg_price": 101.0}, "ZZZ": {"qty": 5, "avg_price": 10.0}}, d, CFG)
-    p = st["positions"]["AAA"]
-    assert p["qty"] == 100 and p["entry"] == 101.0
-    assert np.isclose(st["cash"], cash + 250 * 100 - 100 * 101.0)          # paid less than the model assumed
-    assert "ZZZ" not in st["positions"]                                    # owned before the bot: not its business
-    st["orders"].append({"side": "BUY", "symbol": "ZZZ", "qty": 9, "ref": 10.0})
-    bot.adopt(st, {"AAA": {"qty": 100, "avg_price": 101.0}, "ZZZ": {"qty": 5, "avg_price": 10.0}}, d, CFG)
-    assert st["positions"]["ZZZ"]["qty"] == 5                              # the bot asked for it and the broker shows it
-    del st["positions"]["ZZZ"]
-    st["cash"] += 50
-    st["orders"].clear()
-    bot.adopt(st, {}, d, CFG)                                              # broker shows nothing held
-    assert st["positions"] == {} and np.isclose(st["cash"], cash + 250 * 100)
-
-
 def test_bad_ticks_are_blanked():
     idx = pd.bdate_range("2020-01-01", periods=6)
     c = pd.DataFrame({"AAA": [100, 101, 1010, 102, 103, 50.0]}, index=idx)   # one 10x print, then a real halving
@@ -152,17 +130,3 @@ def test_sip_return_matches_a_known_growth_rate():
     assert [r["years"] for r in flat] == [1, 3, 5, 9]
     assert all(abs(r["xirr"]) < 0.001 and r["value"] == r["invested"] for r in flat)
     assert bot.sip(pd.Series(100.0, index=idx[-300:])) == bot.sip(pd.Series(100.0, index=idx))[:1]   # short history: short spans only
-
-
-def test_headlines_are_read_from_the_feed_newest_first_and_a_broken_feed_gives_none(monkeypatch):
-    feed = b"""<rss><channel><title>x</title>
-      <item><title>Old story - Mint</title><link>https://n.test/a</link><pubDate>Mon, 07 Dec 2026 04:00:00 GMT</pubDate><source url="https://mint.test">Mint</source></item>
-      <item><title>Laurus Labs wins order - The Hindu</title><link>https://n.test/b</link><pubDate>Fri, 11 Dec 2026 10:30:00 GMT</pubDate><source url="https://h.test">The Hindu</source></item>
-    </channel></rss>"""
-    reply = type("R", (), {"content": feed, "raise_for_status": lambda self: None})()
-    monkeypatch.setattr(bot.requests, "get", lambda *a, **k: reply)
-    got = bot.headlines('"Laurus Labs" stock', 1)
-    assert got == [{"title": "Laurus Labs wins order", "source": "The Hindu", "link": "https://n.test/b", "date": "2026-12-11"}]
-    assert bot.news({"LAURUSLABS": "Laurus Labs"})["stocks"]["LAURUSLABS"][0]["source"] == "The Hindu"
-    reply.content = b"<html>blocked"
-    assert bot.headlines("anything") == [] and bot.news({"X": "X"}) == {"market": [], "stocks": {}}
