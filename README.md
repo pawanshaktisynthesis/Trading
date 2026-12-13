@@ -92,6 +92,18 @@ The dashboard keeps three kinds of investing apart:
   fills assumed at the hourly open, so even these figures flatter. The bot also reads prices once a day,
   so an intraday playbook would need a live feed before it could be offered.
 
+## News and the chat
+
+- **News.** Each daily run fetches the week's headlines for the stocks in your orders and holdings, and for the
+  market, from Google News' public RSS feed (no key). They are shown under the orders as a check before you
+  place anything. The rules do not use news: there is no honest way to backtest that here.
+- **Ask.** A chat tab answers questions about the report: why a stock is or is not being bought (it sees every
+  stock's rank), what to do tomorrow, what the headlines say. It calls Claude Opus 5.5 through Vercel AI Gateway
+  with the project's own short-lived token, so there is no API key to manage; usage is billed to the Vercel
+  team's AI Gateway credits. The model is sent the bot's rules and report. The Upstox snapshot (funds, shares the
+  bot does not manage) is left out. Limited to 40 questions a day. To use a cheaper model change `CHAT_MODEL`
+  in `app.py`.
+
 ## Upstox
 
 Orders stay manual in the Upstox app: Upstox's official MCP server is **read-only** (holdings, positions,
@@ -104,7 +116,7 @@ less than the cash the bot is planning with. Shares you owned before are left al
 ## Files
 
 - `bot.py`: price download, rules, engine (the same engine runs the backtest and the live portfolio)
-- `app.py`: web server (dashboard API, password gate, budget, daily run, Upstox sync)
+- `app.py`: web server (dashboard API, password gate, budget, daily run, Upstox sync, chat)
 - `public/index.html`: the dashboard
 - `config.json`: rule settings and the Upstox charge schedule (the budget is set in the dashboard)
 - `universe.csv`: today's Nifty 500 with industries; `membership.csv`: who was in the index and when

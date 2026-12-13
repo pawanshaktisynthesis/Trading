@@ -10,6 +10,7 @@ import os
 import time
 from pathlib import Path
 
+import anthropic
 import requests
 from flask import Flask, jsonify, request
 
@@ -21,6 +22,8 @@ ON_BLOB = bool(os.environ.get("BLOB_READ_WRITE_TOKEN"))
 LOCAL = Path(__file__).parent / ".data"
 NO_STORE = "Storage is not connected yet. Connect a private Blob store to this project in Vercel, then redeploy."
 SESSION_DAYS = 30
+CHAT_MODEL = "anthropic/claude-opus-5.5"  # Vercel AI Gateway's name for claude-opus-5-5
+CHAT_PER_DAY = 40  # a leaked password must not be able to run up a model bill
 
 
 # ---------- storage ----------
@@ -130,6 +133,48 @@ def set_budget():
     return jsonify(dict(refresh(budget), protected=bool(PASSWORD)))
 
 
+@app.post("/api/chat")
+def chat():
+    """Answer a question about the bot's latest report. The model is reached through Vercel AI Gateway."""
+    if not (authed() or machine()):
+        return jsonify(error="login"), 401
+    # on Vercel each request carries a short-lived token for the gateway; elsewhere set AI_GATEWAY_API_KEY
+    key = os.environ.get("AI_GATEWAY_API_KEY") or request.headers.get("x-vercel-oidc-token")
+    if not key:
+        return jsonify(error="The chat is not connected to a model yet."), 503
+    report = load("report.json")
+    if not report:
+        return jsonify(error="Set a budget first."), 400
+    try:
+        turns = [{"role": m["role"], "content": str(m["content"])[:2000]} for m in (request.get_json(silent=True) or {})["messages"][-12:]]
+        while turns and turns[0]["role"] != "user":  # the kept history must open with the user's turn
+            turns.pop(0)
+        assert turns and turns[-1]["role"] == "user" and all(m["role"] in ("user", "assistant") and m["content"].strip() for m in turns)
+    except (KeyError, TypeError, AssertionError):
+        return jsonify(error="Type a question first."), 400
+    today, used = time.strftime("%Y-%m-%d"), load("chat.json") or {}
+    count = used.get("n", 0) if used.get("day") == today else 0
+    if count >= CHAT_PER_DAY:
+        return jsonify(error=f"That is {CHAT_PER_DAY} questions today, the daily limit. It resets at midnight UTC."), 429
+    save("chat.json", {"day": today, "n": count + 1})
+    try:
+        # shortcut: waits for the whole answer, switch to streaming if replies feel slow
+        reply = anthropic.Anthropic(api_key=key, base_url="https://ai-gateway.vercel.sh", timeout=120).messages.create(
+            model=CHAT_MODEL, max_tokens=4000, output_config={"effort": "low"}, messages=turns,
+            system=[{"type": "text", "text": bot.briefing(report), "cache_control": {"type": "ephemeral"}}])
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
+        return jsonify(error="The model refused this project's credentials. Check AI Gateway in the Vercel dashboard."), 503
+    except anthropic.RateLimitError:
+        return jsonify(error="The model is busy. Try again in a minute."), 429
+    except anthropic.APIStatusError as e:
+        return jsonify(error=f"The model could not answer ({e.status_code}). Try again, or check AI Gateway credits in Vercel."), 502
+    except anthropic.APIConnectionError:
+        return jsonify(error="Could not reach the model. Try again."), 502
+    if reply.stop_reason == "refusal":
+        return jsonify(reply="I can't help with that one. Ask me about the bot's orders, your holdings or how the rules work.")
+    return jsonify(reply="".join(block.text for block in reply.content if block.type == "text").strip())
+
+
 def machine():
     """True for callers holding the project's CRON_SECRET: Vercel Cron, and Claude pushing an Upstox snapshot."""
     secret = os.environ.get("CRON_SECRET")
@@ -176,7 +221,8 @@ def cron():
 def health():
     """What is wired up. Shows no portfolio data, so it needs no login."""
     return jsonify(storage=ON_BLOB, prices=bot.fetch("^NSEI") is not None, password=bool(PASSWORD),
-                   schedule=bool(os.environ.get("CRON_SECRET")))
+                   schedule=bool(os.environ.get("CRON_SECRET")), news=bool(bot.headlines("Nifty", 1)),
+                   chat=bool(os.environ.get("AI_GATEWAY_API_KEY") or request.headers.get("x-vercel-oidc-token")))
 
 
 @app.errorhandler(RuntimeError)

@@ -23,6 +23,12 @@ would undo trades made since):
 
 The account data is private: never put it in this repo, a commit message or any outside service.
 
+## Chat and news
+
+`/api/chat` sends `bot.briefing(report)` to Claude through Vercel AI Gateway (the request's `x-vercel-oidc-token`,
+or `AI_GATEWAY_API_KEY`). `briefing` leaves out the Upstox snapshot; keep it that way. Headlines come from Google
+News RSS in `bot.news` and are display-only: never feed them into the rules without a point-in-time test.
+
 ## Changing the rules
 
 `RULES` in `bot.py` must be bumped whenever the trading rules change, so saved portfolios drop buys planned
@@ -32,4 +38,4 @@ Any rule change must be judged on the point-in-time test (`membership.csv`), nev
 ## Checks
 
 `pip install -r requirements.txt pytest && pytest`. `GET /api/health` on the live site shows whether
-storage, prices, the password and the schedule are wired up.
+storage, prices, the password, the schedule, the news feed and the chat's model token are wired up.

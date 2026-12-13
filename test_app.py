@@ -14,6 +14,8 @@ def client(tmp_path, monkeypatch):
     P = {"open": c, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": c * 0 + 1e7}
     monkeypatch.setattr(bot, "load_market", lambda symbols: (P, c["AAA"], []))
     monkeypatch.setattr(bot, "membership", lambda calendar, symbols: pd.DataFrame(True, index=calendar, columns=symbols))
+    monkeypatch.setattr(bot, "news", lambda names: {"market": [], "stocks": {s: [{"title": f"{n} wins order", "source": "Mint", "link": "https://x.test/1", "date": "2021-07-13"}] for s, n in names.items()}})
+    monkeypatch.delenv("AI_GATEWAY_API_KEY", raising=False)
     monkeypatch.setattr(web, "LOCAL", tmp_path)
     monkeypatch.setattr(web, "ON_BLOB", False)
     monkeypatch.setattr(web, "PASSWORD", None)
@@ -112,3 +114,38 @@ def test_login_lock_is_per_address(client, monkeypatch):
         client.post("/api/login", json={"password": "guess"}, headers=attacker)
     assert client.post("/api/login", json={"password": "open sesame"}, headers=attacker).status_code == 429
     assert client.post("/api/login", json={"password": "open sesame"}, headers=owner).status_code == 200
+
+
+def test_chat_answers_from_the_report_and_keeps_the_upstox_account_out(client, monkeypatch):
+    ask = lambda text, **kw: client.post("/api/chat", json={"messages": [{"role": "user", "content": text}]}, **kw)
+    assert ask("hi").status_code == 503                                   # no model connected
+    monkeypatch.setenv("AI_GATEWAY_API_KEY", "test-key")
+    assert ask("hi").status_code == 400                                   # no budget, so nothing to talk about
+    monkeypatch.setenv("CRON_SECRET", "s3cret-value-1234")
+    client.post("/api/budget", json={"budget": 40000})
+    client.post("/api/broker", headers={"Authorization": "Bearer s3cret-value-1234"}, json={"as_of": "13 Dec 2026", "cash": 98765.43,
+                "holdings": [{"symbol": "GOLDPRIVATE", "qty": 5, "avg_price": 100.0, "last_price": 90.0}]})
+    sent = []
+
+    class Fake:
+        def __init__(self, **kw):
+            self.messages = self
+
+        def create(self, **kw):
+            sent.append(kw)
+            return type("Reply", (), {"stop_reason": "end_turn", "content": [type("B", (), {"type": "thinking"}), type("B", (), {"type": "text", "text": " Buy AAA. "})]})
+
+    monkeypatch.setattr(web.anthropic, "Anthropic", Fake)
+    assert client.post("/api/chat", json={"messages": []}).status_code == 400
+    assert client.post("/api/chat", json={"messages": [{"role": "robot", "content": "x"}]}).status_code == 400
+    history = [{"role": "assistant", "content": "old"}, {"role": "user", "content": "why AAA?"}]
+    assert client.post("/api/chat", json={"messages": history}).json == {"reply": "Buy AAA."}
+    prompt = sent[0]["system"][0]["text"]
+    assert sent[0]["messages"] == history[1:] and sent[0]["model"] == web.CHAT_MODEL
+    assert '"ranks"' in prompt and "wins order" in prompt and "98765" not in prompt and "GOLDPRIVATE" not in prompt
+    assert prompt == bot.briefing({k: v for k, v in client.get("/api/state").json.items() if k != "protected"})  # same report, same bytes: it caches
+
+    monkeypatch.setattr(web, "CHAT_PER_DAY", 1)
+    assert ask("again").status_code == 429                                # the one answered above used today's allowance
+    monkeypatch.setattr(web, "PASSWORD", "open sesame")
+    assert ask("hi").status_code == 401
