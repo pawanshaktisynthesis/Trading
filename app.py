@@ -18,6 +18,7 @@ app = Flask(__name__)
 PASSWORD = os.environ.get("DASHBOARD_PASSWORD")  # unset = the dashboard is open to anyone with the link
 ON_BLOB = bool(os.environ.get("BLOB_READ_WRITE_TOKEN"))
 LOCAL = Path(__file__).parent / ".data"
+NO_STORE = "Storage is not connected yet. Connect a private Blob store to this project in Vercel, then redeploy."
 SESSION_DAYS = 30
 
 
@@ -32,6 +33,8 @@ def load(name):
             raw = blob.get_blob(name, access="private").body
         except blob.BlobNotFoundError:
             return None
+    elif "VERCEL" in os.environ:  # Vercel's own disk is wiped between requests: never keep a portfolio there
+        raise RuntimeError(NO_STORE)
     else:
         raw = (LOCAL / name).read_bytes() if (LOCAL / name).exists() else None
     return json.loads(raw) if raw else None
@@ -43,6 +46,8 @@ def save(name, obj):
         from vercel.blob import sync as blob
         blob.put_blob(name, raw, access="private", allow_overwrite=True,
                       content_type="application/json", cache_control_max_age=60)
+    elif "VERCEL" in os.environ:
+        raise RuntimeError(NO_STORE)
     else:
         LOCAL.mkdir(exist_ok=True)
         (LOCAL / name).write_bytes(raw)
@@ -129,6 +134,13 @@ def cron():
     return jsonify(ok=True, date=data and data["date"])
 
 
+@app.get("/api/health")
+def health():
+    """What is wired up. Shows no portfolio data, so it needs no login."""
+    return jsonify(storage=ON_BLOB, prices=bot.fetch("^NSEI") is not None, password=bool(PASSWORD),
+                   schedule=bool(os.environ.get("CRON_SECRET")))
+
+
 @app.errorhandler(RuntimeError)
-def data_problem(error):  # price download failed: nothing was saved
+def data_problem(error):  # prices or storage unavailable: nothing was saved
     return jsonify(error=str(error)), 502

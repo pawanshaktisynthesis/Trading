@@ -305,6 +305,7 @@ async function start() {
   const r = await api("/api/state").catch(() => null);
   if (!r) return document.getElementById("app").replaceChildren(h("p", { class: "none" }, "Could not reach the server. Check your connection and reload."));
   if (r.status === 401) return login();
+  if (!r.ok) return document.getElementById("app").replaceChildren(h("p", { class: "none" }, r.data.error || "Something went wrong. Reload to try again."));
   D = r.data; show();
 }
 start();

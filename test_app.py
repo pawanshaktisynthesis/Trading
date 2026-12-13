@@ -70,3 +70,9 @@ def test_daily_run_needs_the_cron_secret(client, monkeypatch):
     assert client.get("/api/cron", headers=ok).json == {"ok": True, "date": None}  # no budget yet: nothing to do
     client.post("/api/budget", json={"budget": 40000})
     assert client.get("/api/cron", headers=ok).json["date"] == "2021-07-13"
+
+
+def test_on_vercel_without_storage_it_refuses_instead_of_losing_the_portfolio(client, monkeypatch):
+    monkeypatch.setenv("VERCEL", "1")
+    r = client.get("/api/state")
+    assert r.status_code == 502 and "Storage is not connected" in r.json["error"]
