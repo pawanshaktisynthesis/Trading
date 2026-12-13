@@ -66,6 +66,25 @@ def save_state(st):
         STATE.write_text(text)
 
 
+def requested_budget():
+    """A budget typed into the dashboard arrives as an issue body, sealed in the browser with the password."""
+    blob = os.environ.get("BUDGET_REQUEST")
+    if not blob:
+        return None
+    try:
+        return json.loads(unseal(base64.b64decode(blob.strip()), PASSWORD))["budget"]
+    except (InvalidTag, ValueError, KeyError, TypeError):
+        sys.exit("The budget request does not open with DASHBOARD_PASSWORD; nothing changed.")
+
+
+def publish(payload):
+    """Write the dashboard, sealing the data when a password is set."""
+    if PASSWORD:
+        payload = json.dumps({"sealed": base64.b64encode(seal(payload.encode(), PASSWORD)).decode(), "iters": KDF_ITERS})
+    (ROOT / "docs").mkdir(exist_ok=True)
+    (ROOT / "docs" / "index.html").write_text((ROOT / "dashboard.html").read_text().replace("/*DATA*/null", payload))
+
+
 # ---------- data ----------
 
 def fetch(symbol):
@@ -302,12 +321,17 @@ def main():
         sys.exit("Add a DASHBOARD_PASSWORD repository secret, then run this again.")
     cfg = json.loads((ROOT / "config.json").read_text())
     st = load_state()
-    # the budget is never stored in the repo in the clear: it comes from BUDGET, then lives in the portfolio
+    repo = os.environ.get("GITHUB_REPOSITORY")  # lets the dashboard send budget changes back
+    # the budget is set from the dashboard (or BUDGET=... on your own machine) and then lives in the portfolio
+    budget = requested_budget() or os.environ.get("BUDGET") or (st or {}).get("budget")
+    if not budget and PASSWORD:
+        publish(json.dumps({"setup": True, "repo": repo}))
+        return print("No budget yet. Published the setup page: set a budget from the dashboard.")
     try:
-        cfg["budget"] = float(os.environ.get("BUDGET") or st["budget"])
+        cfg["budget"] = float(budget)
         assert cfg["budget"] > 0
     except (TypeError, ValueError, AssertionError):
-        sys.exit("No budget yet. Set BUDGET to your amount in rupees, for example BUDGET=40000.")
+        sys.exit("No budget yet. Run with your amount in rupees, for example BUDGET=40000 python bot.py")
     symbols = [s.strip() for s in (ROOT / "universe.txt").read_text().split() if s.strip()]
     P, nifty, failed = load_market(symbols)
     I = indicators(P, nifty, cfg)
@@ -316,7 +340,7 @@ def main():
     # first run starts from cash and only acts on the latest bar
     st = st or new_state(cfg["budget"], str(cal[-2].date()))
     changed = cfg["budget"] != st["budget"]
-    st["cash"] += cfg["budget"] - st["budget"]  # a new BUDGET is a deposit or a withdrawal
+    st["cash"] += cfg["budget"] - st["budget"]  # a new budget is a deposit or a withdrawal
     st["budget"] = cfg["budget"]
     start = cal.searchsorted(pd.Timestamp(st["last_date"]), side="right")
     run(st, P, I, start, cfg)
@@ -326,13 +350,10 @@ def main():
     st["events"], st["equity"] = st["events"][-200:], st["equity"][-2000:]
     save_state(st)
 
-    data = json.dumps(report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg), default=float)
-    msg = message(json.loads(data))
-    if PASSWORD:
-        data = json.dumps({"sealed": base64.b64encode(seal(data.encode(), PASSWORD)).decode(), "iters": KDF_ITERS})
-    html = (ROOT / "dashboard.html").read_text().replace("/*DATA*/null", data)
-    (ROOT / "docs").mkdir(exist_ok=True)
-    (ROOT / "docs" / "index.html").write_text(html)
+    data = report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg)
+    data["repo"] = repo
+    publish(json.dumps(data, default=float))
+    msg = message(data)
     print("Done. Open the dashboard for the signals." if PASSWORD else msg)  # CI logs are public
     token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if token and chat:

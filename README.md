@@ -43,22 +43,23 @@ Read this before trusting those numbers:
 
 ## Setup
 
-The repo is public, so nothing personal is stored in the clear. Your budget and password live in GitHub
-secrets; the dashboard and the portfolio file are encrypted with the password (AES-256-GCM).
+The repo is public, so nothing personal is stored in the clear. The dashboard and the portfolio file are
+encrypted with your password (AES-256-GCM); the budget lives inside the encrypted portfolio.
 
-1. **Secrets:** repo Settings > Secrets and variables > Actions > New repository secret. Add both:
-   - `BUDGET`: your amount in rupees, digits only (for example `40000`).
-   - `DASHBOARD_PASSWORD`: a long passphrase, four or more random words. The encrypted page is public,
-     so a short password can be guessed offline.
+1. **Password:** repo Settings > Secrets and variables > Actions > New repository secret, named
+   `DASHBOARD_PASSWORD`. Use a long passphrase, four or more random words: the encrypted page is public,
+   so a short password can be guessed offline. Without this secret the bot stops and publishes nothing.
 2. **First run:** Actions > Daily signals > Run workflow. After that it runs by itself at 18:00 IST on weekdays.
-   Without both secrets the run stops and publishes nothing.
-3. **Dashboard:** Settings > Pages > Deploy from a branch > this branch, folder `/docs`. Do this after step 2.
+3. **Dashboard:** Settings > Pages > Deploy from a branch > this branch, folder `/docs`.
    The page asks for the password and decrypts in your browser; let the browser save it.
-4. **Telegram (optional):** create a bot with @BotFather, then add secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+4. **Budget:** open the dashboard, unlock it and enter your budget. Saving opens a GitHub issue that holds the
+   amount encrypted with your password; press Create, and the bot picks it up, re-runs and closes the issue.
+   Only issues opened by the repo owner are read.
+5. **Telegram (optional):** create a bot with @BotFather, then add secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 
-**Changing the budget:** update the `BUDGET` secret. An increase is treated as a deposit and gets invested as
-slots free up (existing holdings are not topped up). A decrease is a withdrawal; if it is more than the free
-cash, the dashboard tells you how much to sell.
+**Changing the budget:** use "Change budget" on the dashboard. An increase is treated as a deposit and gets
+invested as slots free up (existing holdings are not topped up). A decrease is a withdrawal; if it is more than
+the free cash, the dashboard tells you how much to sell.
 
 **Changing the password:** add the current one as `OLD_DASHBOARD_PASSWORD`, set the new `DASHBOARD_PASSWORD`,
 run the workflow once, then delete the old secret.

@@ -3,11 +3,16 @@ on:
   schedule:
     - cron: "30 12 * * 1-5" # 18:00 IST on weekdays, after NSE closing prices settle
   workflow_dispatch:
+  issues:
+    types: [opened] # a budget change sent from the dashboard
 permissions:
   contents: write
+  issues: write
 concurrency: daily-signals
 jobs:
   run:
+    # anyone can open an issue on a public repo: only the owner's budget requests start a run
+    if: github.event_name != 'issues' || (github.event.issue.user.login == github.repository_owner && github.event.issue.title == 'Set budget')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,14 +26,19 @@ jobs:
         env:
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
           OLD_DASHBOARD_PASSWORD: ${{ secrets.OLD_DASHBOARD_PASSWORD }}
-          BUDGET: ${{ secrets.BUDGET }}
+          BUDGET_REQUEST: ${{ github.event.issue.body }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save portfolio and dashboard
         run: |
           git config user.name "trading-bot"
           git config user.email "trading-bot@users.noreply.github.com"
-          git add state docs
+          git add -A
           git diff --cached --quiet || git commit -m "Signals for $(date -u +%F)"
           git pull --rebase -q # someone may have pushed while the scan ran
           git push
+      - name: Close the budget request
+        if: github.event_name == 'issues'
+        run: gh issue close ${{ github.event.issue.number }} --repo ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}

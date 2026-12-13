@@ -101,6 +101,12 @@ footer p { max-width: 78ch; }
 .lock input, .lock button { font: inherit; width: 100%; padding: 11px 12px; border-radius: 6px; border: 1px solid var(--rule); }
 .lock input { background: var(--surface); color: var(--ink); }
 .lock button { margin-top: 12px; background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; cursor: pointer; }
+.budget { max-width: 420px; margin-top: 16px; }
+.budget label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; }
+.budget div { display: flex; gap: 8px; }
+.budget input, .budget button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--rule); }
+.budget input { flex: 1; min-width: 0; background: var(--surface); color: var(--ink); font-family: var(--mono); }
+.budget button { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; cursor: pointer; white-space: nowrap; }
 .lock [role=alert] { color: var(--sell); font-size: 0.875rem; min-height: 1.5em; margin: 10px 0 0; }
 :focus-visible { outline: 2px solid var(--series-1); }
 </style>
@@ -201,6 +207,7 @@ function render() {
       D.orders.length ? h("div", { class: "slips" }, D.orders.map(slip))
         : h("div", { class: "none" }, D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
           : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.")),
+    PW && D.repo ? h("details", null, h("summary", null, "Change budget"), budgetForm()) : null,
     D.cash < 0 ? h("div", { class: "alert" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
     D.budget < 25000 ? h("div", { class: "alert" }, `With ${inr(D.budget)}, the ₹16 demat charge on every sale and whole-share sizing eat most of the edge. In testing, budgets under ₹25,000 barely broke even.`) : null,
     h("div", { class: "strip" },
@@ -252,12 +259,40 @@ function render() {
       h("p", null, "The portfolio shown is a model that assumes every order was filled at the open. This is a rule-based tool for your own decisions, not investment advice from a SEBI-registered adviser. It places no orders. You can lose money."))].filter(Boolean));
   chart(document.getElementById("chart"), bt.curve);
 }
+let PW = null, ITERS = 0;  // kept in memory after unlock so a budget change can be sealed the same way
+async function keyFor(password, salt) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITERS, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
 async function unseal(password) {
   const raw = Uint8Array.from(atob(D.sealed), c => c.charCodeAt(0));
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: raw.slice(0, 16), iterations: D.iters, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, key, raw.slice(28))));
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, await keyFor(password, raw.slice(0, 16)), raw.slice(28));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+async function seal(obj) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keyFor(PW, salt), new TextEncoder().encode(JSON.stringify(obj)));
+  return btoa(String.fromCharCode(...salt, ...iv, ...new Uint8Array(ct)));
+}
+// The page is static, so a new budget travels as an encrypted GitHub issue that the bot reads and closes.
+function budgetForm() {
+  const input = h("input", { id: "budget", type: "number", inputmode: "numeric", min: 1000, step: 1, required: "", placeholder: "Amount in ₹" });
+  if (D.budget) input.value = D.budget;
+  const button = h("button", null, "Save budget");
+  const form = h("form", { class: "budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", null, input, button),
+    h("p", { class: "note" }, "Opens GitHub with an encrypted request. Press Create there to confirm. The dashboard updates about 3 minutes later."));
+  form.addEventListener("submit", async e => {
+    e.preventDefault(); button.disabled = true;
+    const body = await seal({ budget: Number(input.value) });
+    location.assign(`https://github.com/${D.repo}/issues/new?title=${encodeURIComponent("Set budget")}&body=${encodeURIComponent(body)}`);
+  });
+  return form;
+}
+function setup() {
+  document.getElementById("app").append(h("div", { class: "hero" }, h("h1", null, "Set your budget"),
+    h("p", null, "Tell the bot how much money it is working with. It sizes every order to this amount, and you can change it here whenever you add or withdraw money."),
+    budgetForm()));
 }
 function lock() {
   const input = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: "" });
@@ -265,13 +300,13 @@ function lock() {
   const form = h("form", { class: "lock" }, h("h1", null, "Trading Desk"), h("label", { for: "pw" }, "Password"), input, button, error);
   form.addEventListener("submit", async e => {
     e.preventDefault(); button.disabled = true; error.textContent = "";
-    try { D = await unseal(input.value); form.remove(); render(); }
+    try { ITERS = D.iters; D = await unseal(input.value); PW = input.value; form.remove(); D.setup ? setup() : render(); }
     catch { error.textContent = "Wrong password. Try again."; button.disabled = false; input.select(); }
   });
   document.getElementById("app").append(form); input.focus();
 }
 if (!D) document.getElementById("app").textContent = "No data yet. Run bot.py to build this page.";
-else if (D.sealed) lock(); else render();
+else if (D.sealed) lock(); else render();  // an unsealed page is a local run: budget comes from BUDGET there
 </script>
 </body>
 </html>
