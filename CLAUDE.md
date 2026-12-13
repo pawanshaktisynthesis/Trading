@@ -29,7 +29,7 @@ let a forecast change a buy or sell.
 
 ## Daily brief
 
-A scheduled task ("Trading desk morning brief", weekdays 8:07 am IST) sends a message into the user's desk
+A scheduled task ("Trading desk nightly brief", weekdays 10:37 pm IST) sends a message into the user's desk
 conversation. When it arrives, or the user asks "what should I do today":
 
 1. Read Upstox (holdings, positions, funds). If the connector fails, say the user needs to log in to Upstox in
@@ -39,7 +39,7 @@ conversation. When it arrives, or the user asks "what should I do today":
    rate expectations; the US Fed and global markets; foreign and domestic institutional flows; and each stock in
    holdings, in the buy list and in the sell list (results dates, corporate actions, fraud, regulatory action).
 4. Answer in this order, short enough to read on a phone:
-   - **Do today**: the exact orders (sell first, then buy: symbol, quantity, price near, skip-above level), or "nothing to place".
+   - **Do at the next open**: the exact orders (sell first, then buy: symbol, quantity, price near, skip-above level), or "nothing to place".
    - **Your holdings**: one line each with the rule's verdict and the exit level.
    - **Market**: uptrend or not, the numbers that moved, and why, with sources named.
    - **Watch**: events in the next few days that the rules cannot see (a result date, an RBI or Fed meeting).
