@@ -46,6 +46,7 @@ button, input { font: inherit; }
 .muted { color: var(--color-muted); } .ok { color: var(--color-ok); } .bad { color: var(--color-bad); }
 .note { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-sm); }
 .state { font-size: var(--text-sm); margin-bottom: var(--space-md); }
+.when { font-size: var(--text-lg); font-weight: 500; margin-bottom: var(--space-md); }
 
 /* shell */
 .bar { position: sticky; top: 0; z-index: 10; background: var(--color-paper); border-bottom: 1px solid var(--color-rule); }
@@ -164,6 +165,9 @@ const TABS = [["today", "Today"], ["holdings", "Holdings"], ["record", "Record"]
 const inr = (n, d = 0) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = n => (n >= 0 ? "+" : "−") + inr(Math.abs(n));
 const pct = (x, d = 1) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(d) + "%";
+// the next weekday after the close the orders were worked out from
+const nextOpen = s => { const d = new Date(s + "T00:00:00"); do d.setDate(d.getDate() + 1); while (d.getDay() % 6 === 0);
+  return d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }); };
 const day = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 // tiny DOM builder: everything goes in as text nodes, never as HTML
 function h(tag, attrs, ...kids) {
@@ -194,7 +198,7 @@ function forecast(o) {
     `8 in 10 ended between ${signed(f.p10 * amount)} and ${signed(f.p90 * amount)}, usually after about ${Math.round(f.median_days / 30)} months. This is a base rate, not a promise for this stock.`;
 }
 function orders() {
-  if (!D.orders.length) return empty(D.positions.length ? "No orders. Hold what you have."
+  if (!D.orders.length) return empty(D.positions.length ? "Nothing to buy or sell. Hold what you have."
     : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.");
   const f = D.backtest.outcomes;
   return table(["Order", "Qty", "Price near", "Amount", "Skip if it opens above", "Later, sell if it closes below", "8 in 10 ended between"], D.orders.map(o => {
@@ -249,8 +253,10 @@ function chart(box, curve) {
 function today() {
   const invested = D.positions.reduce((a, p) => a + p.qty * p.last, 0);
   return h("section", { id: "today" },
-    h("div", { class: "head" }, h("h1", null, "Orders for the next market open"),
-      h("p", null, `From the close of ${day(D.date)}, for a budget of ${inr(D.budget)}`)),
+    h("div", { class: "head" }, h("h1", null, "What to buy and sell"),
+      h("p", null, `Worked out from the close of ${day(D.date)}, for a budget of ${inr(D.budget)}`)),
+    h("p", { class: "when" }, D.orders.length ? `When: place these orders on ${nextOpen(D.date)} at 9:15 am, as the market opens. If that day is a market holiday, use the next trading day.`
+      : `Nothing to place on ${nextOpen(D.date)}. This page updates every weekday evening after the market closes.`),
     h("details", { class: "change" }, h("summary", null, "Change budget"), budgetForm("budget-today")),
     h("p", { class: "state " + (D.risk_on ? "ok" : "bad") },
       D.risk_on ? `Market in an uptrend: Nifty ${D.nifty.toLocaleString("en-IN")} is above its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. New buys are allowed.`

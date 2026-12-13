@@ -70,9 +70,10 @@ def test_daily_run_needs_the_cron_secret(client, monkeypatch):
     monkeypatch.setenv("CRON_SECRET", "s3cret-value-1234")
     assert client.get("/api/cron", headers={"Authorization": "Bearer wrong"}).status_code == 401
     ok = {"Authorization": "Bearer s3cret-value-1234"}
-    assert client.get("/api/cron", headers=ok).json == {"ok": True, "date": None}  # no budget yet: nothing to do
+    assert client.get("/api/cron", headers=ok).json == {"ok": True, "date": None, "summary": None}  # no budget yet
     client.post("/api/budget", json={"budget": 40000})
-    assert client.get("/api/cron", headers=ok).json["date"] == "2021-07-13"
+    reply = client.get("/api/cron", headers=ok).json
+    assert reply["date"] == "2021-07-13" and "BUY" in reply["summary"]
     assert client.get("/api/state").json["orders"]
 
 

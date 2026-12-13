@@ -169,7 +169,7 @@ def cron():
     if data and token and chat:
         requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
                       json={"chat_id": chat, "text": bot.message(data)}, timeout=20)
-    return jsonify(ok=True, date=data and data["date"])
+    return jsonify(ok=True, date=data and data["date"], summary=data and bot.message(data))
 
 
 @app.get("/api/health")
