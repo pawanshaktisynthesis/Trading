@@ -95,6 +95,15 @@ simplified copy of the method works.
 - **Diversification**: under three stocks the result is luck. Ten equal positions removes most single-stock risk.
 - **Never average down** a momentum trade, and never widen an exit after entry.
 
+**A monthly SIP into 5 stocks** (TESTED HERE, mixed): Rs 1,000 a month into each of 5 random Nifty 500 members,
+20,000 baskets, 2.5% charges on every instalment, against a Nifty 50 index SIP. Over 9 years to Dec 2026 the
+median basket made 1.9 to 2.0 times the money put in against 1.65 for the index and beat it 65 to 71% of the
+time; over 5 years it was a coin flip (49 to 52%) and 16 to 19% of baskets ended below the money put in while
+the index SIP made 23%. Four in ten single stocks lost money over 5 years. The 9-year edge is mid and small caps
+outrunning the Nifty 50, which a broader index fund also captures; the spread between baskets is the cost of
+having to pick. The lower figures assume half the companies now missing from the data lost 87%. Fractional
+shares assumed, so real whole-share SIPs do a little worse. The desk has no tested way to choose the five.
+
 ## 6. What moves the Indian market (context for the daily brief)
 
 | Factor | Usual effect | What to watch |
