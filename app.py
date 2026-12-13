@@ -162,8 +162,8 @@ def chat():
         reply = anthropic.Anthropic(api_key=key, base_url="https://ai-gateway.vercel.sh", timeout=120).messages.create(
             model=CHAT_MODEL, max_tokens=4000, output_config={"effort": "low"}, messages=turns,
             system=[{"type": "text", "text": bot.briefing(report), "cache_control": {"type": "ephemeral"}}])
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
-        return jsonify(error="The model refused this project's credentials. Check AI Gateway in the Vercel dashboard."), 503
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
+        return jsonify(error=f"Vercel AI Gateway refused this project: {str(e.message)[:300]}"), 503
     except anthropic.RateLimitError:
         return jsonify(error="The model is busy. Try again in a minute."), 429
     except anthropic.APIStatusError as e:
