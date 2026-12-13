@@ -73,3 +73,12 @@ def test_indicators_do_not_look_ahead():
             else np.testing.assert_equal(full[k].iloc[299], cut[k].iloc[299])
     st = bot.run(bot.new_state(100000), P, full, 220, CFG)
     assert len(st["equity"]) == 180 and st["positions"]  # steady uptrend gets bought and held
+
+
+def test_sealed_data_opens_only_with_the_right_password():
+    import pytest
+    from cryptography.exceptions import InvalidTag
+    blob = bot.seal("₹50,000 in DLF".encode(), "correct horse")
+    assert b"DLF" not in blob and bot.unseal(blob, "correct horse").decode() == "₹50,000 in DLF"
+    with pytest.raises(InvalidTag):
+        bot.unseal(blob, "wrong")

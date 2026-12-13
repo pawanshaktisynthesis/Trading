@@ -8,7 +8,9 @@ Rules (long-only, delivery):
   sell           trailing stop (highest close - k x ATR) or a close below the 50DMA
 Signals are computed on the close and acted on at the next day's open.
 """
+import base64
 import datetime as dt
+import hashlib
 import json
 import os
 import sys
@@ -18,10 +20,50 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).parent
 STATE = ROOT / "state" / "portfolio.json"
+SEALED = ROOT / "state" / "portfolio.enc"
+PASSWORD = os.environ.get("DASHBOARD_PASSWORD")
+KDF_ITERS = 600_000
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+# ---------- password protection (AES-256-GCM, key from PBKDF2; the page decrypts in the browser) ----------
+
+def seal(data, password):
+    salt, nonce = os.urandom(16), os.urandom(12)
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, KDF_ITERS)
+    return salt + nonce + AESGCM(key).encrypt(nonce, data, None)
+
+
+def unseal(blob, password):
+    key = hashlib.pbkdf2_hmac("sha256", password.encode(), blob[:16], KDF_ITERS)
+    return AESGCM(key).decrypt(blob[16:28], blob[28:], None)
+
+
+def load_state():
+    if not SEALED.exists():
+        return json.loads(STATE.read_text()) if STATE.exists() else None
+    # OLD_DASHBOARD_PASSWORD lets one run re-encrypt the portfolio after a password change
+    for pw in filter(None, (PASSWORD, os.environ.get("OLD_DASHBOARD_PASSWORD"))):
+        try:
+            return json.loads(unseal(SEALED.read_bytes(), pw))
+        except InvalidTag:
+            pass
+    sys.exit("state/portfolio.enc does not open with DASHBOARD_PASSWORD; nothing changed.")
+
+
+def save_state(st):
+    STATE.parent.mkdir(exist_ok=True)
+    text = json.dumps(st, indent=1, default=float)
+    if PASSWORD:
+        SEALED.write_bytes(seal(text.encode(), PASSWORD))
+        STATE.unlink(missing_ok=True)
+    else:
+        STATE.write_text(text)
 
 
 # ---------- data ----------
@@ -150,7 +192,13 @@ def step(st, day, cfg):
             st["orders"].append({"side": "SELL", "symbol": sym, "qty": p["qty"], "ref": round(c, 2),
                                  "reason": "closed below 50-day average"})
 
-    # 4. new buys, strongest momentum first, sized to the budget
+    st["equity"].append([date, round(plan_buys(st, day, cfg), 2)])
+    st["last_date"] = date
+
+
+def plan_buys(st, day, cfg):
+    """Queue buys for the next open, strongest momentum first, sized to the account. Returns equity."""
+    pos = st["positions"]
     equity = st["cash"] + sum(p["qty"] * p["last"] for p in pos.values())
     if day["risk_on"]:
         slots, cash = cfg["max_positions"] - len(pos), st["cash"]
@@ -169,17 +217,19 @@ def step(st, day, cfg):
                                  "reason": f"Strong uptrend, 6-month momentum {day['mom'][sym]:+.0%}"})
             cash -= qty * c
             slots -= 1
-    st["equity"].append([date, round(equity, 2)])
-    st["last_date"] = date
+    return equity
+
+
+def day_at(P, I, i):
+    day = {k: P[k].iloc[i] for k in ("open", "low", "close")}
+    day.update({k: I[k].iloc[i] for k in ("atr", "sma50", "entry", "mom")})
+    day.update(date=str(P["close"].index[i].date()), risk_on=bool(I["risk_on"].iloc[i]))
+    return day
 
 
 def run(st, P, I, start, cfg):
-    cal = P["close"].index
-    for i in range(start, len(cal)):
-        day = {k: P[k].iloc[i] for k in ("open", "low", "close")}
-        day.update({k: I[k].iloc[i] for k in ("atr", "sma50", "entry", "mom")})
-        day.update(date=str(cal[i].date()), risk_on=bool(I["risk_on"].iloc[i]))
-        step(st, day, cfg)
+    for i in range(start, len(P["close"])):
+        step(st, day_at(P, I, i), cfg)
     return st
 
 
@@ -247,27 +297,43 @@ def message(d):
 
 
 def main():
+    if os.environ.get("GITHUB_ACTIONS") and not PASSWORD:
+        # the repo and its Pages site are public: never publish the portfolio unencrypted
+        sys.exit("Add a DASHBOARD_PASSWORD repository secret, then run this again.")
     cfg = json.loads((ROOT / "config.json").read_text())
+    st = load_state()
+    # the budget is never stored in the repo in the clear: it comes from BUDGET, then lives in the portfolio
+    try:
+        cfg["budget"] = float(os.environ.get("BUDGET") or st["budget"])
+        assert cfg["budget"] > 0
+    except (TypeError, ValueError, AssertionError):
+        sys.exit("No budget yet. Set BUDGET to your amount in rupees, for example BUDGET=40000.")
     symbols = [s.strip() for s in (ROOT / "universe.txt").read_text().split() if s.strip()]
     P, nifty, failed = load_market(symbols)
     I = indicators(P, nifty, cfg)
     cal = P["close"].index
 
     # first run starts from cash and only acts on the latest bar
-    st = json.loads(STATE.read_text()) if STATE.exists() else new_state(cfg["budget"], str(cal[-2].date()))
-    st["cash"] += cfg["budget"] - st["budget"]  # budget edited in config = deposit / withdrawal
+    st = st or new_state(cfg["budget"], str(cal[-2].date()))
+    changed = cfg["budget"] != st["budget"]
+    st["cash"] += cfg["budget"] - st["budget"]  # a new BUDGET is a deposit or a withdrawal
     st["budget"] = cfg["budget"]
-    run(st, P, I, cal.searchsorted(pd.Timestamp(st["last_date"]), side="right"), cfg)
+    start = cal.searchsorted(pd.Timestamp(st["last_date"]), side="right")
+    run(st, P, I, start, cfg)
+    if changed and start == len(cal):  # budget changed with no new bar: re-size the buys still waiting
+        st["orders"] = [o for o in st["orders"] if o["side"] == "SELL"]
+        st["equity"][-1][1] = round(plan_buys(st, day_at(P, I, len(cal) - 1), cfg), 2)
     st["events"], st["equity"] = st["events"][-200:], st["equity"][-2000:]
-    STATE.parent.mkdir(exist_ok=True)
-    STATE.write_text(json.dumps(st, indent=1, default=float))
+    save_state(st)
 
-    data = report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg)
-    html = (ROOT / "dashboard.html").read_text().replace("/*DATA*/null", json.dumps(data, default=float))
+    data = json.dumps(report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg), default=float)
+    msg = message(json.loads(data))
+    if PASSWORD:
+        data = json.dumps({"sealed": base64.b64encode(seal(data.encode(), PASSWORD)).decode(), "iters": KDF_ITERS})
+    html = (ROOT / "dashboard.html").read_text().replace("/*DATA*/null", data)
     (ROOT / "docs").mkdir(exist_ok=True)
     (ROOT / "docs" / "index.html").write_text(html)
-    msg = message(data)
-    print(msg)
+    print("Done. Open the dashboard for the signals." if PASSWORD else msg)  # CI logs are public
     token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if token and chat:
         requests.post(f"https://api.telegram.org/bot{token}/sendMessage",

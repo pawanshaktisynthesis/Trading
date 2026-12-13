@@ -1,7 +1,7 @@
 # Trading Desk: daily buy/sell signals for NSE stocks
 
 A rule-based swing-trading bot for Indian stocks. Every weekday evening it scans ~190 large NSE
-stocks, decides what to buy and sell at the next open **for your budget**, and updates a dashboard.
+stocks, decides what to buy and sell at the next open **for the budget you give it**, and updates a dashboard.
 It gives signals only. It never places orders; you place them in your broker app.
 
 ## Your daily routine
@@ -43,32 +43,54 @@ Read this before trusting those numbers:
 
 ## Setup
 
-1. **Budget:** edit `budget` in `config.json`. Changing it later is treated as a deposit or withdrawal.
-2. **Daily run:** `.github/workflows/daily.yml` runs at 18:00 IST on weekdays, commits `state/portfolio.json`
-   and `docs/index.html`. GitHub only runs schedules from the default branch.
-3. **Dashboard:** repo Settings > Pages > Deploy from a branch > `/docs`. Or open `docs/index.html` locally.
-4. **Telegram (optional):** create a bot with @BotFather, then add repo secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+The repo is public, so nothing personal is stored in the clear. Your budget and password live in GitHub
+secrets; the dashboard and the portfolio file are encrypted with the password (AES-256-GCM).
 
-Run it yourself: `pip install -r requirements.txt && python bot.py`. Tests: `pytest`.
+1. **Secrets:** repo Settings > Secrets and variables > Actions > New repository secret. Add both:
+   - `BUDGET`: your amount in rupees, digits only (for example `40000`).
+   - `DASHBOARD_PASSWORD`: a long passphrase, four or more random words. The encrypted page is public,
+     so a short password can be guessed offline.
+2. **First run:** Actions > Daily signals > Run workflow. After that it runs by itself at 18:00 IST on weekdays.
+   Without both secrets the run stops and publishes nothing.
+3. **Dashboard:** Settings > Pages > Deploy from a branch > this branch, folder `/docs`. Do this after step 2.
+   The page asks for the password and decrypts in your browser; let the browser save it.
+4. **Telegram (optional):** create a bot with @BotFather, then add secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+
+**Changing the budget:** update the `BUDGET` secret. An increase is treated as a deposit and gets invested as
+slots free up (existing holdings are not topped up). A decrease is a withdrawal; if it is more than the free
+cash, the dashboard tells you how much to sell.
+
+**Changing the password:** add the current one as `OLD_DASHBOARD_PASSWORD`, set the new `DASHBOARD_PASSWORD`,
+run the workflow once, then delete the old secret.
+
+Run it yourself: `pip install -r requirements.txt && BUDGET=40000 python bot.py` (add `DASHBOARD_PASSWORD=...`
+to read or write the encrypted portfolio). Tests: `pytest`.
 
 ## The model portfolio
 
-`state/portfolio.json` is a model account that assumes you took every signal at the open. Sell signals are
-based on it. If you skip a trade or get a different quantity, edit that file so it matches your real holdings.
+`state/portfolio.enc` is a model account that assumes you took every signal at the open. Sell signals are
+based on it. If you skip a trade or get a different quantity, correct it on your own machine:
+
+```
+export DASHBOARD_PASSWORD='...'
+python -c "import bot, json; print(json.dumps(bot.load_state(), indent=1))" > p.json   # decrypt
+# edit p.json, then:
+python -c "import bot, json; bot.save_state(json.load(open('p.json')))" && rm p.json    # encrypt, then commit
+```
 
 ## Upstox
 
 The bot does not talk to Upstox. Upstox's official MCP server is **read-only** (holdings, positions, orders,
 funds, profile), needs a browser login once a day, and cannot place orders. Orders stay manual in the Upstox app.
 
-Where it helps: connected to Claude, it lets Claude read your real funds and holdings and correct
-`state/portfolio.json` so the model matches your account. To connect, in Claude open Settings > Plugins >
+Where it helps: connected to Claude, it lets Claude read your real funds and holdings and tell you where the model
+portfolio differs from your account. To connect, in Claude open Settings > Plugins >
 Add marketplace > `upstox/upstox-plugin-marketplace`, install `upstox-mcp`, then connect the `upstox` connector.
 
 ## Files
 
 - `bot.py`: data download, rules, backtest, daily run (one engine drives both the backtest and the live portfolio)
-- `config.json`: budget and risk settings
+- `config.json`: risk settings (the budget is not stored here)
 - `universe.txt`: stocks scanned (NSE symbols)
 - `dashboard.html`: dashboard template; the built page is `docs/index.html`
 - `test_bot.py`: checks sizing, fills, stops, costs and that indicators never look ahead

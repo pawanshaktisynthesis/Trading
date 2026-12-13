@@ -1,5 +1,4 @@
 {
-  "budget": 50000,
   "max_positions": 6,
   "risk_per_trade_pct": 1.5,
   "atr_stop_mult": 3.0,
