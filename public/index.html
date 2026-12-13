@@ -198,8 +198,13 @@ function forecast(o) {
     `8 in 10 ended between ${signed(f.p10 * amount)} and ${signed(f.p90 * amount)}, usually after about ${Math.round(f.median_days / 30)} months. This is a base rate, not a promise for this stock.`;
 }
 function orders() {
-  if (!D.orders.length) return empty(D.positions.length ? "Nothing to buy or sell. Hold what you have."
-    : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.");
+  if (!D.orders.length) {
+    const full = D.positions.filter(p => p.qty * p.last >= D.min_buy).length >= D.slots;
+    return empty(!D.risk_on ? "Nothing to buy. The bot waits in cash while the market is below its 200-day average."
+      : D.cash < D.min_buy ? `Nothing to buy at this budget. The bot needs at least ${inr(D.min_buy)} of free cash to open a position and you have ${inr(Math.max(0, D.cash))}; Upstox's fixed charges of about ₹70 a round trip make anything smaller a losing trade. Set the budget to ${inr(D.slot_size)} or more to get a first order.`
+      : full ? `Nothing to buy: ${D.slots === 1 ? "your one slot is" : `all ${D.slots} slots are`} in use. Each ${inr(D.slot_size)} of budget adds a slot.`
+      : "Nothing to buy today: no stock passes the rules at a price that fits a slot.");
+  }
   const f = D.backtest.outcomes;
   return table(["Order", "Qty", "Price near", "Amount", "Skip if it opens above", "Later, sell if it closes below", "8 in 10 ended between"], D.orders.map(o => {
     const buy = o.side === "BUY", amount = o.qty * o.ref;

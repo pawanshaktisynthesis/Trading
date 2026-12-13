@@ -25,7 +25,7 @@ import pandas as pd
 import requests
 
 ROOT = Path(__file__).parent
-RULES = 3  # bump when the rules change: saved portfolios then drop buys planned under the old rules
+RULES = 4  # bump when the rules change: saved portfolios then drop buys planned under the old rules
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 
@@ -203,7 +203,8 @@ def plan_buys(st, day, cfg):
     for s in pos:
         if s not in leaving:
             crowd[industry.get(s, s)] = crowd.get(industry.get(s, s), 0) + 1
-    free, cash = slots - len(pos), st["cash"]  # a slot being sold tomorrow is refilled the day after
+    # a slot being sold tomorrow is refilled the day after; a leftover too small to be a position holds no slot
+    free, cash = slots - sum(p["qty"] * p["last"] >= cfg["min_position_value"] / 2 for p in pos.values()), st["cash"]
     for sym in day["score"][day["entry"]].sort_values(ascending=False).index:
         if free < 1:
             break
@@ -324,6 +325,7 @@ def report(st, P, I, nifty, bt, failed, cfg, broker=None):
         "risk_on": bool(I["risk_on"].iloc[-1]), "nifty": round(nifty.iloc[-1], 1),
         "nifty_200dma": round(nifty.rolling(200).mean().iloc[-1], 1),
         "budget": cfg["budget"], "equity": equity, "cash": round(st["cash"], 2), "slots": slots,
+        "min_buy": cfg["min_position_value"] / 2, "slot_size": cfg["min_position_value"],
         "max_gap_pct": cfg["max_gap_pct"], "orders": st["orders"],
         "positions": [{"symbol": s, **p, "exit_below": round(I["sma200"].iloc[-1][s], 2)} for s, p in st["positions"].items()],
         "events": st["events"][-15:][::-1], "trades": st["trades"][-30:][::-1],

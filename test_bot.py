@@ -131,3 +131,12 @@ def test_indicators_do_not_look_ahead_and_winners_get_bought():
     assert len(st["equity"]) == 160 and st["positions"]
     inv = sum(p["qty"] * p["last"] for p in st["positions"].values())
     assert np.isclose(st["cash"] + inv, st["equity"][-1][1], atol=0.01)
+
+
+def test_a_leftover_too_small_to_be_a_position_does_not_block_a_slot():
+    st = bot.new_state(12000)                                  # one slot
+    st["positions"]["OLD"] = {"qty": 2, "entry": 300.0, "entry_date": "d0", "last": 400.0, "buy_fee": 0.0}   # Rs 800
+    d = day("d1", 100)
+    d["close"]["OLD"], d["sma200"]["OLD"] = 400.0, 0.0
+    bot.step(st, d, CFG)
+    assert [o["symbol"] for o in st["orders"]] == ["AAA"]
