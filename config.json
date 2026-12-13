@@ -1,9 +1,15 @@
 {
-  "max_positions": 6,
-  "risk_per_trade_pct": 1.5,
-  "atr_stop_mult": 3.0,
+  "max_positions": 10,
+  "min_position_value": 10000,
   "max_gap_pct": 3.0,
   "min_turnover_cr": 10,
-  "cost_pct_per_side": 0.15,
-  "dp_charge_per_sell": 16
+  "buy_top_pct": 10,
+  "hold_top_pct": 25,
+  "max_per_industry": 2,
+  "brokerage_per_order": 20,
+  "stt_pct": 0.1,
+  "stamp_pct": 0.015,
+  "exchange_pct": 0.0032,
+  "slippage_pct": 0.05,
+  "dp_charge_per_sell": 23.6
 }

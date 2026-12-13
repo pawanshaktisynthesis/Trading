@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Trading Desk</title>
-<meta name="description" content="Your private trading dashboard: orders for the next market open, holdings with stop-losses, and the bot's track record.">
+<meta name="description" content="Your private trading dashboard: orders for the next market open, what you hold and when to sell it, and the bot's track record.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500&display=swap" rel="stylesheet">
@@ -176,26 +176,26 @@ const money = v => ({ v: signed(v), cls: v >= 0 ? "ok" : "bad" });
 const panel = (...kids) => h("div", { class: "panel" }, kids);
 const empty = text => h("p", { class: "empty" }, text);
 
-// what trades under these rules did before, scaled to the money this order risks
+// what trades under these rules did before, scaled to the money this order puts in
 function forecast(o) {
   const f = D.backtest.outcomes, held = D.positions.find(p => p.symbol === o.symbol);
   if (o.side === "SELL") return held ? `Selling near the last close would ${held.last >= held.entry ? "bank about" : "lose about"} ${inr(Math.abs((o.ref - held.entry) * o.qty))} on what you paid, before charges.` : "";
   if (!f) return "";
-  const risk = o.qty * (o.ref - o.stop);
+  const amount = o.qty * o.ref;
   return `What usually happens: of ${f.n} past trades under these rules, ${Math.round(f.win_rate * 100)} in 100 made money. ` +
-    `A typical winner made about ${inr(f.avg_win * risk)} at this size and a typical loser lost about ${inr(-f.avg_loss * risk)}. ` +
-    `8 in 10 ended between ${signed(f.p10 * risk)} and ${signed(f.p90 * risk)}, usually within ${Math.round(f.median_days)} days. This is a base rate, not a promise for this stock.`;
+    `A typical winner gained about ${inr(f.avg_win * amount)} on this amount and a typical loser lost about ${inr(-f.avg_loss * amount)}. ` +
+    `8 in 10 ended between ${signed(f.p10 * amount)} and ${signed(f.p90 * amount)}, usually after about ${Math.round(f.median_days / 30)} months. This is a base rate, not a promise for this stock.`;
 }
 function orders() {
-  if (!D.orders.length) return empty(D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
+  if (!D.orders.length) return empty(D.positions.length ? "No orders. Hold what you have."
     : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.");
   const f = D.backtest.outcomes;
-  return table(["Order", "Qty", "Price near", "Amount", "Stop-loss", "Loss if stopped", "Skip if it opens above", "8 in 10 ended between"], D.orders.map(o => {
-    const buy = o.side === "BUY", risk = buy ? o.qty * (o.ref - o.stop) : 0;
-    return [{ v: h("span", null, h("span", { class: "side " + (buy ? "buy" : "sell") }, buy ? "Buy" : "Sell"), o.symbol) }, o.qty, inr(o.ref, 2), inr(o.qty * o.ref),
-      buy ? inr(o.stop, 2) : "cancel its GTT", buy ? inr(risk) : "", buy ? inr(o.ref * (1 + D.max_gap_pct / 100), 2) : "",
-      buy && f ? `${signed(f.p10 * risk)} to ${signed(f.p90 * risk)}` : ""];
-  }), i => h("tr", { class: "why" }, h("td", { colspan: 8 }, `${D.orders[i].reason}. ${forecast(D.orders[i])}`)));
+  return table(["Order", "Qty", "Price near", "Amount", "Skip if it opens above", "Later, sell if it closes below", "8 in 10 ended between"], D.orders.map(o => {
+    const buy = o.side === "BUY", amount = o.qty * o.ref;
+    return [{ v: h("span", null, h("span", { class: "side " + (buy ? "buy" : "sell") }, buy ? "Buy" : "Sell"), o.symbol) }, o.qty, inr(o.ref, 2), inr(amount),
+      buy ? inr(o.ref * (1 + D.max_gap_pct / 100), 2) : "", buy ? inr(o.exit_below, 2) : "",
+      buy && f ? `${signed(f.p10 * amount)} to ${signed(f.p90 * amount)}` : ""];
+  }), i => h("tr", { class: "why" }, h("td", { colspan: 7 }, `${D.orders[i].reason}. ${forecast(D.orders[i])}`)));
 }
 
 function chart(box, curve) {
@@ -247,7 +247,6 @@ function today() {
     h("p", { class: "state " + (D.risk_on ? "ok" : "bad") },
       D.risk_on ? `Market in an uptrend: Nifty ${D.nifty.toLocaleString("en-IN")} is above its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. New buys are allowed.`
         : `Market in a downtrend: Nifty ${D.nifty.toLocaleString("en-IN")} is below its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. No new buys.`),
-    h("p", { class: "notice" }, "Do not place these orders yet. A stricter test (the real Nifty 500 as it stood on each date, with Upstox charges) showed these rules lose money. Revised rules are being tested."),
     D.broker && D.broker.cash < D.cash - 1 ? h("p", { class: "notice" }, `Upstox shows ${inr(D.broker.cash)} available, but these orders assume ${inr(D.cash)} of cash. Add funds in Upstox or lower the budget in Settings before placing anything.`) : null,
     D.cash < 0 ? h("p", { class: "notice" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
     D.budget < 25000 ? h("p", { class: "notice" }, `${inr(D.budget)} is small for this strategy: Upstox takes about ₹70 in fixed charges on every round trip, so the bot holds very few stocks and results swing on luck.`) : null,
@@ -260,33 +259,37 @@ function today() {
         h("div", null, h("dt", null, "Since start"), h("dd", { class: D.equity >= D.budget ? "ok" : "bad" }, pct(D.equity / D.budget - 1))))),
       h("div", null, h("h2", null, "Recent activity"),
         panel(D.events.length ? h("ul", { class: "rows" }, D.events.map(e => h("li", null, h("span", null, `${e.symbol}: ${e.text}`), h("span", { class: "num muted" }, day(e.date)))))
-          : empty("Nothing has happened yet. Fills and stop-outs will be listed here.")))));
+          : empty("Nothing has happened yet. Buys and sells will be listed here.")))));
 }
 function holdings() {
   const selling = new Set(D.orders.filter(o => o.side === "SELL").map(o => o.symbol));
   return h("section", { id: "holdings" },
     h("div", { class: "head" }, h("h1", null, "Holdings"), h("p", null, `${D.positions.length} of ${D.slots || "–"} slots in use`)),
     h("div", { class: "split" },
-      h("div", null, panel(D.positions.length ? table(["Stock", "Qty", "Stop-loss", "Last", "P&L now", "P&L at stop", "Bought at", "Since"],
-        D.positions.map(p => [p.symbol + (selling.has(p.symbol) ? " (selling)" : ""), p.qty, inr(p.stop, 2), inr(p.last, 2),
-          money((p.last - p.entry) * p.qty), money((p.stop - p.entry) * p.qty), inr(p.entry, 2), day(p.entry_date)]))
+      h("div", null, panel(D.positions.length ? table(["Stock", "Qty", "Sell if it closes below", "Last", "P&L now", "Bought at", "Since"],
+        D.positions.map(p => [p.symbol + (selling.has(p.symbol) ? " (selling)" : ""), p.qty, inr(p.exit_below, 2), inr(p.last, 2),
+          money((p.last - p.entry) * p.qty), inr(p.entry, 2), day(p.entry_date)]))
         : empty("Nothing held yet. The first buys appear under Today.")),
-        h("p", { class: "note" }, "Keep a GTT sell order at each stop-loss. Stops only move up; when one changes, update the GTT. \"P&L at stop\" is what you keep or lose if the price falls to it.")),
+        h("p", { class: "note" }, "There is no stop-loss order to place. The bot tells you to sell after a close below the 200-day average shown here, or at the monthly review if the stock has fallen behind.")),
       h("div", null, h("h2", null, "Next in line"),
         panel(D.watchlist.length ? h("ul", { class: "rows" }, D.watchlist.map(w => h("li", null, h("span", null, w.symbol),
-          h("span", { class: "num muted" }, inr(w.close, 2)))))
+          h("span", { class: "num muted" }, `${inr(w.close, 2)}, stronger than ${Math.min(99, Math.round(w.rank * 100))}%`))))
           : empty("No stock qualifies right now.")),
         h("p", { class: "note" }, "Bought when a slot frees up, strongest first."))),
     D.broker ? h("div", null, h("h2", null, "Your Upstox account"),
       panel(D.broker.holdings.length ? table(["Stock", "Qty", "Avg price", "Last", "Value", "Bot"], D.broker.holdings.map(x =>
         [x.symbol, x.qty, inr(x.avg_price, 2), inr(x.last_price, 2), inr(x.qty * x.last_price), x.managed ? "manages it" : "ignores it"]))
         : empty("Upstox shows no holdings.")),
-      h("p", { class: "note" }, `Read from Upstox on ${D.broker.as_of}. Available funds: ${inr(D.broker.cash)}. The bot only manages stocks on its own list. Ask Claude to sync again after you trade.`)) : null);
+      h("p", { class: "note" }, `Read from Upstox on ${D.broker.as_of}. Available funds: ${inr(D.broker.cash)}. The bot only manages shares it told you to buy; anything you owned before is yours to decide. Ask Claude to sync again after you trade.`)) : null);
 }
 function record() {
   const bt = D.backtest, f = bt.outcomes;
+  const ends = bt.curve.filter((r, i, a) => i === a.length - 1 || a[i + 1][0].slice(0, 4) !== r[0].slice(0, 4));
+  const years = ends.map((r, i) => [r[0].slice(0, 4), r[1] / (i ? ends[i - 1][1] : 100) - 1, r[2] / (i ? ends[i - 1][2] : 100) - 1]);
+  const worst = years.reduce((a, b) => (b[1] < a[1] ? b : a));
   return h("section", { id: "record" },
-    h("div", { class: "head" }, h("h1", null, "Would these rules have worked?"), h("p", null, `${day(bt.from)} to ${day(bt.to)}, starting with ${inr(bt.start)}, charges included`)),
+    h("div", { class: "head" }, h("h1", null, "Would these rules have worked?"),
+      h("p", null, `${day(bt.from)} to ${day(bt.to)}, starting with ${inr(bt.start)}, Upstox charges included`)),
     panel(h("div", { class: "pad" },
       h("div", { class: "legend" }, h("span", null, h("i", { style: "background: var(--color-accent)" }), "Bot"),
         h("span", null, h("i", { style: "background: var(--color-muted)" }), "Nifty 50, buy and hold"), h("span", { class: "muted" }, "₹100 at the start")),
@@ -294,20 +297,21 @@ function record() {
       table(["", "Bot", "Nifty 50"], [
         ["Yearly return", pct(bt.cagr), pct(bt.nifty_cagr)],
         ["Worst fall from a peak", pct(bt.max_dd), pct(bt.nifty_dd)],
+        [`Worst year (${worst[0]})`, pct(worst[1]), pct(worst[2])],
         [`${inr(bt.start)} became`, inr(bt.final), inr(bt.start * bt.curve[bt.curve.length - 1][2] / 100)]]),
-      h("details", null, h("summary", null, "Year-end values as a table"),
-        table(["Year end", "Bot", "Nifty 50"], bt.curve.filter((r, i, a) => i === a.length - 1 || a[i + 1][0].slice(0, 4) !== r[0].slice(0, 4))
-          .map(r => [r[0].slice(0, 4), r[1], r[2]])))),
+      h("details", null, h("summary", null, "Every year as a table"),
+        table(["Year", "Bot", "Nifty 50"], years.map(y => [y[0], pct(y[1]), pct(y[2])])))),
     h("div", null, h("h2", null, "What to expect while following it"),
       panel(table(["", "In the test"], [
         ["Trades", bt.trades], ["Trades that made money", Math.round(bt.win_rate * 100) + " in 100"],
         ["Average winner", inr(bt.avg_win)], ["Average loser", inr(-bt.avg_loss)],
-        bt.losing_streak !== undefined ? ["Longest run of losing trades", bt.losing_streak] : null,
-        bt.months_underwater !== undefined ? ["Longest wait for a new high", bt.months_underwater + " months"] : null,
-        bt.fees !== undefined ? ["Charges paid", inr(bt.fees)] : null,
-        bt.top10_profit_share != null ? ["Profit that came from the 10 best stocks", Math.round(bt.top10_profit_share * 100) + "%"] : null,
-        f ? ["Result per ₹1,000 risked, 8 in 10 trades", `${signed(f.p10 * 1000)} to ${signed(f.p90 * 1000)}`] : null].filter(Boolean))),
-      h("p", { class: "note bad" }, "This test overstates the result. It uses a hand-picked list of stocks that are large today, and it under-counts Upstox charges. Re-run on the real Nifty 500 as it stood on each date, with full charges, the same rules lost about 4% a year.")),
+        ["Longest run of losing trades", bt.losing_streak], ["Longest wait for a new high", bt.months_underwater + " months"],
+        ["Charges paid", inr(bt.fees)],
+        f ? ["Typical holding time", Math.round(f.median_days / 30) + " months"] : null,
+        f ? ["Result on ₹10,000 put in, 8 in 10 trades", `${signed(f.p10 * 10000)} to ${signed(f.p90 * 10000)}`] : null].filter(Boolean))),
+      h("p", { class: "note" }, "Most trades lose a little and a few winners pay for everything, so expect long losing runs and falls of half the account. " +
+        "The test counts a stock only while it was in the Nifty 500, so it cannot pick winners in hindsight; companies that were later delisted are missing, which still flatters it a little. " +
+        "A Nifty 200 Momentum 30 index fund follows a similar idea with no effort. Past results do not predict future ones.")),
     h("div", null, h("h2", null, "Closed trades"),
       panel(D.trades.length ? table(["Stock", "Qty", "In", "Out", "P&L", "Why sold"],
         D.trades.map(t => [t.symbol, t.qty, inr(t.entry, 2), inr(t.exit, 2), money(t.pnl), { v: t.reason, cls: "text" }]))
@@ -321,10 +325,10 @@ function settings() {
       D.protected ? null : h("p", { class: "note bad" }, "No password is set: anyone with this link can open the dashboard and change the budget."))),
     h("div", null, h("h2", null, "How the bot decides"),
       panel(h("ul", { class: "rows" }, [
-        ["Which stocks", `${D.universe} large NSE stocks from a fixed list.`],
-        ["When it buys", "Price above its 50-day average, which is above its 200-day average, strongest 6-month gain first."],
-        ["How much", "A fixed slice of the account at risk per trade, in at most six stocks."],
-        ["When it sells", "A trailing stop-loss, or a close below the 50-day average."],
+        ["Which stocks", `Nifty 500 members with enough daily trading. ${D.universe} qualify today.`],
+        ["When it buys", "Above its 200-day average and in the strongest tenth by 6- and 12-month gain, adjusted for how jumpy the stock is."],
+        ["How much", `Equal slices of at least ₹10,000, so ${D.slots} stocks at this budget, at most two from one industry.`],
+        ["When it sells", "After a close below the 200-day average, or at the monthly review if the stock has left the strongest quarter."],
         ["When it waits", "No new buys while Nifty is below its 200-day average."]]
         .map(([k, v]) => h("li", null, h("span", { class: "muted", style: "flex: 0 0 8em" }, k), h("span", { style: "flex: 1" }, v))))),
       h("p", { class: "note" }, `Updated ${D.generated}.${D.failed.length ? ` No prices today for ${D.failed.length} stocks.` : ""} The portfolio is a model that assumes every order was filled at the open. This is a rule-based tool for your own decisions, not investment advice from a SEBI-registered adviser. It places no orders. You can lose money.`)));
@@ -364,7 +368,7 @@ function budgetForm() {
   const form = h("form", { class: "field budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", { class: "row" }, input, button), status);
   form.addEventListener("submit", async e => {
     e.preventDefault(); button.disabled = true; button.textContent = "Saving";
-    status.textContent = "Re-checking every stock on the list. This takes up to a minute.";
+    status.textContent = "Re-checking about 500 stocks. This takes up to a minute.";
     const r = await api("/api/budget", { budget: Number(input.value) }).catch(() => ({ data: { error: "Could not reach the server. Check your connection and try again." } }));
     if (r.status === 401) return start();
     if (!r.ok) { status.textContent = r.data.error || "That did not work. Try again."; button.disabled = false; button.textContent = "Save budget"; return; }

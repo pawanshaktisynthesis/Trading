@@ -23,6 +23,12 @@ would undo trades made since):
 
 The account data is private: never put it in this repo, a commit message or any outside service.
 
+## Changing the rules
+
+`RULES` in `bot.py` must be bumped whenever the trading rules change, so saved portfolios drop buys planned
+under the old ones. Then run `python research.py` to rebuild `backtest.json` and update the README table.
+Any rule change must be judged on the point-in-time test (`membership.csv`), never on today's members alone.
+
 ## Checks
 
 `pip install -r requirements.txt pytest && pytest`. `GET /api/health` on the live site shows whether

@@ -10,9 +10,10 @@ import bot
 def client(tmp_path, monkeypatch):
     idx = pd.bdate_range("2020-01-01", periods=400)
     rng = np.random.default_rng(0)
-    c = pd.DataFrame({s: 100 * np.exp(np.cumsum(rng.normal(0.002, 0.01, 400))) for s in ("AAA", "BBB")}, index=idx)
+    c = pd.DataFrame({s: 100 * np.exp(np.cumsum(rng.normal(0.0005 * i, 0.01, 400))) for i, s in enumerate(("BBB", "CCC", "AAA"))}, index=idx)
     P = {"open": c, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": c * 0 + 1e7}
     monkeypatch.setattr(bot, "load_market", lambda symbols: (P, c["AAA"], []))
+    monkeypatch.setattr(bot, "membership", lambda calendar, symbols: pd.DataFrame(True, index=calendar, columns=symbols))
     monkeypatch.setattr(web, "LOCAL", tmp_path)
     monkeypatch.setattr(web, "ON_BLOB", False)
     monkeypatch.setattr(web, "PASSWORD", None)
@@ -24,12 +25,13 @@ def test_budget_is_set_and_changed_from_the_dashboard(client):
     assert client.post("/api/budget", json={"budget": "lots"}).status_code == 400
     assert client.post("/api/budget", json={"budget": 5}).status_code == 400
 
-    first = client.post("/api/budget", json={"budget": 40000}).json
-    assert first["budget"] == 40000 and first["cash"] == 40000 and first["orders"]
-    assert client.get("/api/state").json["budget"] == 40000  # saved, not just returned
+    first = client.post("/api/budget", json={"budget": 12000}).json
+    assert first["budget"] == 12000 and first["cash"] == 12000 and first["slots"] == 1 and first["orders"]
+    assert client.get("/api/state").json["budget"] == 12000  # saved, not just returned
+    assert first["backtest"]["start"] == 25000                # the pre-computed record closest to this budget
 
-    raised = client.post("/api/budget", json={"budget": 60000}).json
-    assert raised["budget"] == 60000 and raised["cash"] == 60000  # the extra 20,000 is a deposit
+    raised = client.post("/api/budget", json={"budget": 18000}).json
+    assert raised["budget"] == 18000 and raised["cash"] == 18000  # the extra 6,000 is a deposit
     bigger = {o["symbol"]: o["qty"] for o in raised["orders"]}
     assert all(bigger[o["symbol"]] > o["qty"] for o in first["orders"])  # waiting buys are re-sized
 
@@ -71,6 +73,7 @@ def test_daily_run_needs_the_cron_secret(client, monkeypatch):
     assert client.get("/api/cron", headers=ok).json == {"ok": True, "date": None}  # no budget yet: nothing to do
     client.post("/api/budget", json={"budget": 40000})
     assert client.get("/api/cron", headers=ok).json["date"] == "2021-07-13"
+    assert client.get("/api/state").json["orders"]
 
 
 def test_on_vercel_without_storage_it_refuses_instead_of_losing_the_portfolio(client, monkeypatch):

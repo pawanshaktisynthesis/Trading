@@ -1,96 +1,103 @@
-# Trading Desk: daily buy/sell signals for NSE stocks
+# Trading Desk: momentum signals for NSE stocks
 
-A rule-based swing-trading bot for Indian stocks. Every weekday evening it scans ~190 large NSE
-stocks, decides what to buy and sell at the next open **for the budget you give it**, and updates a dashboard.
+A rule-based bot for Indian stocks. After each close it checks the Nifty 500, decides what to buy and
+sell at the next open **for the budget you give it**, and shows it on a private dashboard.
 It gives signals only. It never places orders; you place them in your broker app.
-
-## Your daily routine
-
-1. Evening: open the dashboard (or read the Telegram message).
-2. Next morning at 9:15: place the BUY / SELL orders shown on the order slips, as delivery (CNC) market orders.
-3. For every stock you hold, keep a GTT sell order at the stop-loss shown. When the stop moves up, update the GTT.
-
-Most days the answer is "no orders, hold".
 
 ## The rules
 
 | | |
 |---|---|
-| Market filter | New buys only while Nifty 50 is above its 200-day average |
-| Buy | Stocks in an uptrend (close > 50-day avg > 200-day avg, 200-day rising), strongest 6-month gain first, whenever a slot is free |
-| Size | Risk 1.5% of the account per trade (distance to stop), capped at 1/6 of the account per stock, whole shares only |
-| Sell | Trailing stop-loss at highest close minus 3 x ATR, or a close below the 50-day average |
+| Universe | Nifty 500 members with at least Rs 10 crore median daily turnover |
+| Rank | The NSE Momentum-index score: 6- and 12-month return divided by volatility, z-scored and averaged |
+| Buy | Above its 200-day average and in the top 10% by score, whenever a slot is free and Nifty 50 is above its own 200-day average |
+| Size | Equal slices of at least Rs 10,000 (so Rs 50,000 holds 5 stocks), at most 10 stocks, at most 2 per industry |
+| Sell | After a close below the 200-day average (checked daily), or at the monthly review if the stock has left the top 25% or the index |
 | Timing | Decided on the close, acted on at the next open. A buy is skipped if the stock opens more than 3% higher |
 
-## Backtest (Oct 2017 to Dec 2026, Rs 50,000, after costs)
+There is no price stop-loss. In testing, a trailing stop cost more than half the return.
 
-| | Strategy | Nifty 50 |
-|---|---|---|
-| Yearly return | 15.2% | 10.6% |
-| Worst fall | -25.5% | -38.4% |
+## Track record (Dec 2017 to Dec 2026, full Upstox charges)
 
-532 trades, 38% winners, average win about 2.6x the average loss.
+| Budget | Bot, a year | Worst fall | Nifty 50, a year |
+|---|---|---|---|
+| Rs 25,000 | 13.8% | -62% | 10.6% |
+| Rs 50,000 | 15.7% | -51% | 10.6% |
+| Rs 1,00,000 | 16.8% | -49% | 10.6% |
+| Rs 5,00,000 | 16.2% | -49% | 10.6% |
 
 Read this before trusting those numbers:
 
-- **Survivorship bias.** The test uses today's large stocks, which by definition did well. Real results will be lower.
-- **Settings were checked, not optimised.** All 36 combinations tried (risk 1-2%, 5-10 positions, stop 2.5-4 ATR) made
-  7-24% a year and were profitable in both halves of the period. The defaults are a middle setting, not the best one.
-- **Small budgets do badly.** At Rs 10,000 the same rules made about 2% a year: the Rs 16 demat charge per sale and
-  whole-share sizing eat the edge. Rs 25,000 is a sensible minimum.
-- Nifty figures exclude dividends (roughly 1.3% a year more).
-- It loses on most trades and will sit through falls of a quarter of the account. Paper-trade it for a month first.
+- **It is a rough ride.** It lost 33% in 2018 and 27% in 2025 while Nifty rose, and once waited 33 months for a
+  new high. About 36 in 100 trades make money; a few large winners pay for the rest.
+- **How it was tested.** A stock counts only while it was in the Nifty 500 (point-in-time membership), so the test
+  cannot buy winners in hindsight. Stocks later delisted are missing (13% of 2017's members), which still flatters it.
+- **How robust.** Without its 10 best stocks it made 12.1%. Across 10 random halves of the universe it made
+  9% to 22% and beat Nifty in 8. With charges doubled it made 13.3%.
+- **What failed.** The first version of this bot (hand-picked stock list, trailing stop-loss) showed 15% a year and
+  lost 4% a year on this honest test. The rules above come from published momentum research, not from tuning,
+  but about 20 variants have now been run on this data, so treat the figures as optimistic.
+- **The lazy alternative.** A Nifty 200 Momentum 30 index fund follows a similar idea with no effort and no
+  short-term tax on its internal trades.
+
+`python research.py` rebuilds the record (`backtest.json`).
 
 ## How it runs
 
 It is one small web app on Vercel:
 
-- `public/index.html` is the dashboard.
+- `public/index.html` is the dashboard (Today, Holdings, Record, Settings).
 - `app.py` is the server: it checks the password, saves the budget, and runs the bot.
 - Vercel Cron calls `/api/cron` at 18:00 IST on weekdays (protected by `CRON_SECRET`), which is the daily run.
 - The portfolio is kept in a private Vercel Blob store. Nothing personal is in this repository.
 
-**Budget:** set it in the dashboard under Settings and change it whenever you like. Raising it is treated as a
-deposit and gets invested as slots free up (existing holdings are not topped up). Lowering it is a withdrawal;
-if that is more than the free cash, the dashboard tells you how much to sell.
+**Budget:** set it in the dashboard under Settings and change it whenever you like. Raising it is a deposit and
+adds slots; lowering it is a withdrawal, and if that is more than the free cash the dashboard says how much to sell.
+Upstox takes about Rs 70 in fixed charges per round trip, so below Rs 25,000 the bot holds one or two stocks.
 
-**Password:** add an environment variable `DASHBOARD_PASSWORD` to the Vercel project and redeploy. Until it is
-set, anyone with the link can open the dashboard and change the budget. Five wrong attempts lock the login for
-15 minutes. Changing the variable signs everyone out.
+**Password:** the `DASHBOARD_PASSWORD` environment variable on the Vercel project (redeploy after changing it).
+Five wrong attempts from one address lock that address out for 15 minutes.
 
 **Telegram (optional):** add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to get the daily message on your phone.
 
 Run it on your own machine: `pip install -r requirements.txt pytest && flask run` serves the API (the portfolio
 then lives in `.data/`). Tests: `pytest`.
 
-## The model portfolio
+## Forecasts
 
-The bot keeps a model account that assumes you took every signal at the open, and bases its sell signals on it.
-If you skip a trade or get a different quantity, the model and your real account drift apart until the next
-Upstox sync corrects it.
+Each buy shows a likely range ("8 in 10 ended between ..."). It is the spread of what past trades under these
+rules did, scaled to the amount of that order. It is a base rate for the rule, not a prediction for the stock.
+No model here predicts an individual stock's return; time-series models such as TimesFM are too large for this
+app and have not been tested here.
 
 ## Upstox
 
 Orders stay manual in the Upstox app: Upstox's official MCP server is **read-only** (holdings, positions,
 orders, funds), works only inside Claude, and needs a browser login once a day.
 
-What it adds: ask Claude to "sync Upstox" and it reads your real funds and holdings and posts them to the app.
-The bot then corrects its own positions to match what you really hold (for stocks on its list), and the
-dashboard shows your Upstox account and warns when your available funds are less than the cash the bot is
-planning with. Sync again after you trade. Steps for Claude are in `CLAUDE.md`.
+Ask Claude to "sync Upstox" and it reads your real funds and holdings and posts them to the app. The bot then
+corrects the quantities of shares it told you to buy, and the dashboard warns when your available funds are
+less than the cash the bot is planning with. Shares you owned before are left alone. Steps for Claude are in `CLAUDE.md`.
 
 ## Files
 
-- `bot.py`: price download, rules, backtest (one engine drives both the backtest and the live portfolio)
-- `app.py`: web server (dashboard API, password gate, budget, daily run)
+- `bot.py`: price download, rules, engine (the same engine runs the backtest and the live portfolio)
+- `app.py`: web server (dashboard API, password gate, budget, daily run, Upstox sync)
 - `public/index.html`: the dashboard
-- `config.json`: risk settings (the budget is set in the dashboard, not here)
-- `universe.txt`: stocks scanned (NSE symbols)
+- `config.json`: rule settings and the Upstox charge schedule (the budget is set in the dashboard)
+- `universe.csv`: today's Nifty 500 with industries; `membership.csv`: who was in the index and when
+- `backtest.json`: the pre-computed track record; `research.py` rebuilds it
 - `vercel.json`: daily schedule and function settings
-- `test_bot.py`, `test_app.py`: checks for sizing, fills, stops, costs, look-ahead, budget changes and the password gate
+- `test_bot.py`, `test_app.py`: checks for charges, fills, exits, membership dates, look-ahead, budget, password and sync
+
+Index membership history is from `marketcalls/india-index-pit-universe` (MIT licence); the current list mirrors
+NSE's `ind_nifty500list.csv`. Refresh both a few times a year, when NSE reshuffles the index.
 
 ## Limits
 
 - Prices come from Yahoo Finance's public chart endpoint (free, unofficial, can break or be wrong on a given day).
-- Demergers and symbol changes can look like price crashes and trigger a false stop. Check the news before acting on a strange signal.
+  Bars that move more than 40% in a day are ignored as bad data.
+- The Upstox charges in `config.json` (Rs 20 brokerage per order, Rs 23.60 demat charge per sale) conflict across
+  Upstox's own pages. Check them against a contract note.
+- Gains on shares held under a year are taxed at 20%. No figure here is after tax.
 - Not investment advice and not from a SEBI-registered adviser. You can lose money.
