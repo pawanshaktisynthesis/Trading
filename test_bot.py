@@ -140,3 +140,15 @@ def test_a_leftover_too_small_to_be_a_position_does_not_block_a_slot():
     d["close"]["OLD"], d["sma200"]["OLD"] = 400.0, 0.0
     bot.step(st, d, CFG)
     assert [o["symbol"] for o in st["orders"]] == ["AAA"]
+
+
+def test_sip_return_matches_a_known_growth_rate():
+    idx = pd.bdate_range("2015-01-01", "2026-12-11")
+    months = (idx.year - 2015) * 12 + idx.month - 1
+    steady = pd.Series(100 * 1.01 ** months, index=idx)             # exactly 1% a month
+    for row in bot.sip(steady):
+        assert abs(row["xirr"] - (1.01 ** 12 - 1)) < 0.01 and row["value"] > row["invested"] and row["worst"] >= 0
+    flat = bot.sip(pd.Series(100.0, index=idx))
+    assert [r["years"] for r in flat] == [1, 3, 5, 9]
+    assert all(abs(r["xirr"]) < 0.001 and r["value"] == r["invested"] for r in flat)
+    assert bot.sip(pd.Series(100.0, index=idx[-300:])) == bot.sip(pd.Series(100.0, index=idx))[:1]   # short history: short spans only

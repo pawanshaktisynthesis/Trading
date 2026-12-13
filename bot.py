@@ -335,6 +335,27 @@ def report(st, P, I, nifty, bt, failed, cfg, broker=None):
     }
 
 
+def sip(nifty, spans=(1, 3, 5, 9)):
+    """What Rs 1,000 on the first trading day of every month into the Nifty 50 became, over several spans."""
+    firsts = nifty.groupby([nifty.index.year, nifty.index.month]).head(1)
+    out, end = [], nifty.index[-1]
+    for years in spans:
+        buys = firsts[firsts.index > end - pd.DateOffset(years=years)]
+        if len(buys) < years * 12 - 1:  # not enough history for this span
+            continue
+        units = (1000 / buys).cumsum()
+        value = units.iloc[-1] * nifty.iloc[-1]
+        t = np.array([(end - d).days / 365.25 for d in buys.index])
+        lo, hi = -0.95, 5.0  # yearly return that makes the instalments grow to today's value
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if (1000 * (1 + mid) ** t).sum() < value else (lo, mid)
+        worth = units * buys / (1000 * np.arange(1, len(buys) + 1)) - 1  # value against money put in, at each instalment
+        out.append({"years": years, "invested": 1000 * len(buys), "value": round(value), "xirr": round(lo, 4),
+                    "worst": round(worth.iloc[5:].min(), 4), "worst_date": str(worth.iloc[5:].idxmin().date())})
+    return out
+
+
 def message(d):
     lines = [f"📊 {d['date']} | Market {'RISK-ON' if d['risk_on'] else 'RISK-OFF (no new buys)'}"]
     for o in d["orders"]:
@@ -345,6 +366,8 @@ def message(d):
     lines += [f"ℹ️ {e['symbol']}: {e['text']}" for e in d["events"] if e["date"] == d["date"]]
     if not d["orders"]:
         lines.append("No new orders for tomorrow.")
+    if d.get("sip_first"):
+        lines.append("SIP: at this budget a monthly Nifty 50 index-fund SIP comes before picking stocks.")
     lines += [f"✋ HOLD {p['symbol']} x {p['qty']} while it closes above ₹{p['exit_below']}" for p in d["positions"]
               if p["symbol"] not in {o["symbol"] for o in d["orders"]}]
     lines.append(f"Portfolio ₹{d['equity']:,.0f} | Cash ₹{d['cash']:,.0f}")
@@ -388,4 +411,8 @@ def daily(st, budget, broker=None, sync=False):
     records = json.loads((ROOT / "backtest.json").read_text())
     record = min(records, key=lambda r: abs(np.log(r["start"] / cfg["budget"])))
     data = report(st, P, I, nifty, record, failed, cfg, broker)
+    data["sip"] = sip(nifty)
+    data["sip_first"] = data["slots"] < 3  # too few stocks to spread the risk: recommend the index SIP first
+    tested = ROOT / "intraday.json"
+    data["intraday"] = json.loads(tested.read_text()) if tested.exists() else None
     return json.loads(json.dumps(st, default=float)), json.loads(json.dumps(data, default=float))

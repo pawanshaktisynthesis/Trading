@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 1/3, seed password-protected-trading-dashboard-one-a256·10dfc0bd·2026-12-13·r0)
- * nav: top bar with four tabs kept in the URL hash · signature: the order ticket list for the next open · states: loading, empty, error, full, locked · console: graphite
+ * nav: top bar with six tabs kept in the URL hash · signature: the order ticket list for the next open · states: loading, empty, error, full, locked · console: graphite
  * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, one dark colourway only; chosen for the use scene (checked on a phone in the evening) */
 :root {
@@ -91,8 +91,9 @@ tr.why > td { text-align: left; white-space: normal; font-family: var(--font-bod
   background: var(--color-paper-3); padding-block: var(--space-sm); }
 @media (max-width: 44rem) {
   :root { --gutter: 16px; }
+  .bar { position: static; }
   .bar .wrap { flex-wrap: wrap; gap: 0; padding-top: var(--space-xs); }
-  .tabs { width: 100%; } .tabs a { flex: 1; justify-content: center; padding: 0 var(--space-2xs); }
+  .tabs { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); } .tabs a { justify-content: center; padding: 0 var(--space-2xs); }
   .figures { grid-template-columns: repeat(2, 1fr); }
   .figures > div:nth-child(odd) { border-left: 0; } .figures > div:nth-child(n+3) { border-top: 1px solid var(--color-rule); }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -161,7 +162,7 @@ details > summary:hover { color: var(--color-ink); }
 </main>
 <script>
 let D = null;
-const TABS = [["today", "Today"], ["holdings", "Holdings"], ["record", "Record"], ["settings", "Settings"]];
+const TABS = [["longterm", "Long term"], ["sip", "SIP"], ["intraday", "Intraday"], ["holdings", "Holdings"], ["record", "Record"], ["settings", "Settings"]];
 const inr = (n, d = 0) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = n => (n >= 0 ? "+" : "−") + inr(Math.abs(n));
 const pct = (x, d = 1) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(d) + "%";
@@ -255,11 +256,11 @@ function chart(box, curve) {
   draw(); addEventListener("resize", draw);
 }
 
-function today() {
+function longterm() {
   const invested = D.positions.reduce((a, p) => a + p.qty * p.last, 0);
-  return h("section", { id: "today" },
-    h("div", { class: "head" }, h("h1", null, "What to buy and sell"),
-      h("p", null, `Worked out from the close of ${day(D.date)}, for a budget of ${inr(D.budget)}`)),
+  return h("section", { id: "longterm" },
+    h("div", { class: "head" }, h("h1", null, "Long term: what to buy and sell"),
+      h("p", null, `Stocks held for months. Worked out from the close of ${day(D.date)}, for a budget of ${inr(D.budget)}`)),
     h("p", { class: "when" }, D.orders.length ? `When: place these orders on ${nextOpen(D.date)} at 9:15 am, as the market opens. If that day is a market holiday, use the next trading day.`
       : `Nothing to place on ${nextOpen(D.date)}. This page updates every weekday evening after the market closes.`),
     h("details", { class: "change" }, h("summary", null, "Change budget"), budgetForm("budget-today")),
@@ -268,7 +269,7 @@ function today() {
         : `Market in a downtrend: Nifty ${D.nifty.toLocaleString("en-IN")} is below its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. No new buys.`),
     D.broker && D.broker.cash < D.cash - 1 ? h("p", { class: "notice" }, `Upstox shows ${inr(D.broker.cash)} available, but these orders assume ${inr(D.cash)} of cash. Add funds in Upstox or lower the budget in Settings before placing anything.`) : null,
     D.cash < 0 ? h("p", { class: "notice" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
-    D.budget < 25000 ? h("p", { class: "notice" }, `${inr(D.budget)} is small for this strategy: Upstox takes about ₹70 in fixed charges on every round trip, so the bot holds very few stocks and results swing on luck.`) : null,
+    D.sip_first ? h("p", { class: "notice" }, `${inr(D.budget)} is small for picking stocks: Upstox takes about ₹70 in fixed charges on every round trip, so the bot holds very few stocks and results swing on luck. At this budget the bot recommends a monthly SIP first: see the SIP tab.`) : null,
     panel(orders()),
     h("div", { class: "stack" },
       panel(h("dl", { class: "figures" },
@@ -288,7 +289,7 @@ function holdings() {
       h("div", null, panel(D.positions.length ? table(["Stock", "Qty", "Sell if it closes below", "Last", "P&L now", "Bought at", "Since"],
         D.positions.map(p => [p.symbol + (selling.has(p.symbol) ? " (selling)" : ""), p.qty, inr(p.exit_below, 2), inr(p.last, 2),
           money((p.last - p.entry) * p.qty), inr(p.entry, 2), day(p.entry_date)]))
-        : empty("Nothing held yet. The first buys appear under Today.")),
+        : empty("Nothing held yet. The first buys appear under Long term.")),
         h("p", { class: "note" }, "There is no stop-loss order to place. The bot tells you to sell after a close below the 200-day average shown here, or at the monthly review if the stock has fallen behind.")),
       h("div", null, h("h2", null, "Next in line"),
         panel(D.watchlist.length ? h("ul", { class: "rows" }, D.watchlist.map(w => h("li", null, h("span", null, w.symbol),
@@ -336,6 +337,53 @@ function record() {
         D.trades.map(t => [t.symbol, t.qty, inr(t.entry, 2), inr(t.exit, 2), money(t.pnl), { v: t.reason, cls: "text" }]))
         : empty("No trades closed yet."))));
 }
+// the monthly index SIP: whether the bot recommends it at this budget, and what one would have done
+function sip() {
+  const bt = D.backtest, rows = D.sip || [], long = rows[rows.length - 1];
+  const input = h("input", { id: "sip-amount", type: "number", inputmode: "numeric", min: 100, step: 100, value: 1000 }), out = h("div");
+  const draw = () => { const k = Math.max(0, Number(input.value) || 0) / 1000;
+    out.replaceChildren(rows.length ? table(["Started", "You put in", "Worth today", "Yearly return"], rows.map(r =>
+      [`${r.years} year${r.years > 1 ? "s" : ""} ago`, inr(r.invested * k), inr(r.value * k), { v: pct(r.xirr), cls: r.xirr >= 0 ? "ok" : "bad" }]))
+      : empty("No index history to show right now.")); };
+  input.addEventListener("input", draw); draw();
+  return h("section", { id: "sip" },
+    h("div", { class: "head" }, h("h1", null, "SIP: a fixed amount every month"), h("p", null, "Kept apart from the bot's budget and its trades")),
+    h("p", { class: "when" }, D.sip_first ? "Recommended for you: start a SIP before picking stocks." : "Recommended alongside the bot: keep a SIP as the base."),
+    h("p", { class: "state" }, D.sip_first
+      ? `With a budget of ${inr(D.budget)} the bot can hold only ${D.slots === 1 ? "one stock" : D.slots + " stocks"}, so one bad pick decides the result and fixed charges take a real bite. Until the budget is about ₹30,000, a monthly index SIP is the better home for this money. Follow the Long term tab on paper meanwhile.`
+      : `In the test the bot's rules fell ${pct(bt.max_dd)} at their worst against ${pct(bt.nifty_dd)} for Nifty 50. Put the money you cannot afford to see halved into a monthly index SIP, and give the bot only the part you can leave alone through a fall like that.`),
+    panel(h("ul", { class: "rows" }, [
+      ["What to buy", "A Nifty 50 index fund, direct plan, with the lowest yearly fee you can find. The same thing bought like a share is the NIFTYBEES ETF."],
+      ["How much", "An amount you will not need for five years and can keep paying in a bad year."],
+      ["When", "The same date every month by auto-debit, a day or two after your money comes in. Do not wait for a dip."],
+      ["When to stop", "Only when you need the money. Stopping after a fall is how a SIP loses."]]
+      .map(([k, v]) => h("li", null, h("span", { class: "muted", style: "flex: 0 0 8em" }, k), h("span", { style: "flex: 1" }, v))))),
+    h("div", null, h("h2", null, "What a Nifty 50 SIP did"),
+      h("div", { class: "field", style: "margin-bottom: var(--space-md)" }, h("label", { for: "sip-amount" }, "Monthly amount (₹)"), h("div", { class: "row" }, input)),
+      panel(out),
+      h("p", { class: "note" }, (long ? `In the ${long.years}-year run the hardest month was ${new Date(long.worst_date).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}: the SIP was worth ${Math.abs(Math.round(long.worst * 100))}% less than the money put in. It recovered only for those who kept paying. ` : "") +
+        "Bought on the first trading day of each month, up to the last close. The figures leave out dividends, which add a little over 1% a year, and the fund's fee of about 0.2%. Past results do not predict future ones.")));
+}
+// day trading: what was tested and why the bot gives no intraday calls
+function intraday() {
+  const t = D.intraday, any = t && t.playbooks.some(p => p.passes);
+  const verdict = p => p.passes ? "Passes." : p.net > 0 ? `Fails. The profit came only from a few days when the whole market fell at the open; on the other days it lost ${pct(-p.net_calm_days, 2).slice(1)} a trade.`
+    : "Fails. It loses money once charges are paid.";
+  return h("section", { id: "intraday" },
+    h("div", { class: "head" }, h("h1", null, "Intraday: bought and sold the same day"),
+      t ? h("p", null, `${t.stocks} Nifty 500 stocks, hourly prices, ${day(t.from)} to ${day(t.to)}`) : null),
+    h("p", { class: "when" }, any ? "A playbook passed the test. The bot still gives no intraday orders: it reads prices once a day, after the close."
+      : "No intraday trades. None of the tested day-trading playbooks makes money after charges."),
+    panel(t ? table(["Playbook", "Trades tested", "Made money", "Per trade, before charges", "Per trade, after charges", "Result"], t.playbooks.map(p =>
+      [p.playbook.split(": ")[0], p.trades.toLocaleString("en-IN"), Math.round(p.win_rate * 100) + " in 100", pct(p.gross, 2), { v: pct(p.net, 2), cls: p.net > 0 ? "ok" : "bad" },
+        { v: p.passes ? "Passes" : "Fails", cls: p.passes ? "ok" : "bad" }]),
+      i => { const p = t.playbooks[i], rule = p.playbook.split(": ")[1]; return h("tr", { class: "why" }, h("td", { colspan: 6 }, `${rule[0].toUpperCase() + rule.slice(1)}. ${verdict(p)}`)); })
+      : empty("The intraday test has not been run yet.")),
+    h("p", { class: "note" }, (t ? `Each trade is charged ${(t.cost * 100).toFixed(2)}% for the round trip: Upstox intraday brokerage, taxes and a small allowance for the price moving as you buy. ` : "") +
+      "A playbook is offered only if it beats its charges in both halves of the test and without the busiest 5% of days. " +
+      "SEBI's own study found that 7 in 10 individual intraday traders lost money in 2022-23. " +
+      "This bot also reads prices once a day after the close and cannot watch the market live, so any future intraday playbook would need a live price feed first."));
+}
 function settings() {
   return h("section", { id: "settings" },
     h("div", { class: "head" }, h("h1", null, "Settings")),
@@ -355,13 +403,13 @@ function settings() {
 
 function render() {
   const app = document.getElementById("app"), tabs = document.getElementById("tabs");
-  app.replaceChildren(today(), holdings(), record(), settings());
+  app.replaceChildren(longterm(), sip(), intraday(), holdings(), record(), settings());
   tabs.replaceChildren(...TABS.map(([id, name]) => h("a", { href: "#" + id }, name)));
   tabs.hidden = false;
   route();
 }
 function route() {
-  const now = TABS.some(([id]) => "#" + id === location.hash) ? location.hash.slice(1) : "today";
+  const now = TABS.some(([id]) => "#" + id === location.hash) ? location.hash.slice(1) : "longterm";
   for (const [id] of TABS) { const s = document.getElementById(id); if (s) s.hidden = id !== now; }
   for (const a of document.querySelectorAll("#tabs a")) a.getAttribute("href") === "#" + now ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   if (now === "record" && D && !D.setup) chart(document.getElementById("chart"), D.backtest.curve);
@@ -391,7 +439,7 @@ function budgetForm(id = "budget") {
     const r = await api("/api/budget", { budget: Number(input.value) }).catch(() => ({ data: { error: "Could not reach the server. Check your connection and try again." } }));
     if (r.status === 401) return start();
     if (!r.ok) { status.textContent = r.data.error || "That did not work. Try again."; button.disabled = false; button.textContent = "Save budget"; return; }
-    D = r.data; location.hash = "#today"; show(); scrollTo(0, 0);
+    D = r.data; location.hash = "#longterm"; show(); scrollTo(0, 0);
   });
   return form;
 }

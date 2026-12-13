@@ -1,0 +1,56 @@
+{
+ "from": "2023-12-29",
+ "to": "2026-12-11",
+ "stocks": 463,
+ "cost": 0.0037124520000000006,
+ "playbooks": [
+  {
+   "playbook": "Opening-range breakout: buy when price passes the first hour's high, sell at the close",
+   "trades": 148405,
+   "win_rate": 0.35075637613287963,
+   "gross": 0.0011107309330726475,
+   "net": -0.002601721066927354,
+   "t": -66.99201160863821,
+   "net_first_half": -0.0023266431665162593,
+   "net_second_half": -0.0028767952602389993,
+   "net_calm_days": -0.002973248490159243,
+   "passes": false
+  },
+  {
+   "playbook": "Gap and go: buy at the open after a gap up of 2% or more, sell at the close",
+   "trades": 9212,
+   "win_rate": 0.3844984802431611,
+   "gross": -0.002416762332862494,
+   "net": -0.006129214332862495,
+   "t": -18.21432397091621,
+   "net_first_half": -0.009536405511971198,
+   "net_second_half": -0.002722023153753794,
+   "net_calm_days": -0.00716108235869312,
+   "passes": false
+  },
+  {
+   "playbook": "First-hour strength: buy after a first hour up 1% or more, sell at the close",
+   "trades": 53837,
+   "win_rate": 0.3685197912216505,
+   "gross": 0.00032297183477415775,
+   "net": -0.003389480165225844,
+   "t": -40.72320340603292,
+   "net_first_half": -0.002869903717630167,
+   "net_second_half": -0.003909037311344957,
+   "net_calm_days": -0.0038230110817112726,
+   "passes": false
+  },
+  {
+   "playbook": "Gap-down bounce: buy at the open after a gap down of 2% or more, sell at the close",
+   "trades": 6505,
+   "win_rate": 0.5452728670253651,
+   "gross": 0.007889172430040942,
+   "net": 0.00417672043004094,
+   "t": 9.181668726912829,
+   "net_first_half": 0.006502670598864336,
+   "net_second_half": 0.0018514852781769107,
+   "net_calm_days": -0.000692312416446312,
+   "passes": false
+  }
+ ]
+}

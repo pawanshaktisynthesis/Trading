@@ -76,6 +76,22 @@ had no relation to what happened (rank correlation +0.001) and it called the dir
 against 51.4% for always saying "up". Its 10-to-90% range held 79% of outcomes, no better than a plain
 volatility rule, so it was not added.
 
+## Three tracks
+
+The dashboard keeps three kinds of investing apart:
+
+- **Long term**: the momentum rules above. Stocks held for months; orders for the next open.
+- **SIP**: a fixed monthly amount into a Nifty 50 index fund, outside the bot's budget. The bot recommends it
+  first when the budget buys fewer than three stocks (under ₹30,000), and alongside otherwise. The tab shows
+  what a SIP on the real index did over 1, 3, 5 and 9 years (price index: no dividends, no fund fee).
+- **Intraday**: no trades. Four day-trading playbooks were tested on 463 Nifty 500 stocks over two years of
+  hourly bars with Upstox intraday charges of 0.37% a round trip (`python research_intraday.py` rebuilds
+  `intraday.json`). Opening-range breakout, gap and go and first-hour strength lose 0.26% to 0.61% a trade.
+  The gap-down bounce showed +0.42% a trade, but all of it came from about 25 days when the whole market
+  gapped down; on the other days it lost, and entering an hour late lost too. Today's index members only,
+  fills assumed at the hourly open, so even these figures flatter. The bot also reads prices once a day,
+  so an intraday playbook would need a live feed before it could be offered.
+
 ## Upstox
 
 Orders stay manual in the Upstox app: Upstox's official MCP server is **read-only** (holdings, positions,
@@ -93,6 +109,7 @@ less than the cash the bot is planning with. Shares you owned before are left al
 - `config.json`: rule settings and the Upstox charge schedule (the budget is set in the dashboard)
 - `universe.csv`: today's Nifty 500 with industries; `membership.csv`: who was in the index and when
 - `backtest.json`: the pre-computed track record; `research.py` rebuilds it
+- `intraday.json`: the intraday playbook test; `research_intraday.py` rebuilds it
 - `vercel.json`: daily schedule and function settings
 - `test_bot.py`, `test_app.py`: checks for charges, fills, exits, membership dates, look-ahead, budget, password and sync
 
