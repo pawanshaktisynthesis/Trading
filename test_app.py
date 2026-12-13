@@ -76,3 +76,25 @@ def test_on_vercel_without_storage_it_refuses_instead_of_losing_the_portfolio(cl
     monkeypatch.setenv("VERCEL", "1")
     r = client.get("/api/state")
     assert r.status_code == 502 and "Storage is not connected" in r.json["error"]
+
+
+def test_upstox_snapshot_needs_the_secret_and_corrects_the_portfolio(client, monkeypatch):
+    snap = {"as_of": "13 Dec 2026", "cash": 0, "holdings": [
+        {"symbol": "AAA", "qty": 3, "avg_price": 150.0, "last_price": 200.0},
+        {"symbol": "GOLD", "qty": 5, "avg_price": 100.0, "last_price": 90.0}]}
+    assert client.post("/api/broker", json=snap).status_code == 401
+    monkeypatch.setenv("CRON_SECRET", "s3cret-value-1234")
+    auth = {"Authorization": "Bearer s3cret-value-1234"}
+    assert client.post("/api/broker", json={"cash": "x"}, headers=auth).status_code == 400
+    assert client.post("/api/broker", json=snap, headers=auth).json == {"ok": True, "synced": False, "positions": None}
+
+    client.post("/api/budget", json={"budget": 40000})   # budget set after the snapshot: shown, not adopted
+    assert client.get("/api/state").json["positions"] == []
+    r = client.post("/api/broker", json=snap, headers=auth).json
+    assert [(p["symbol"], p["qty"], p["entry"]) for p in r["positions"]] == [("AAA", 3, 150.0)]
+    state = client.get("/api/state").json
+    assert state["cash"] == 40000 - 3 * 150.0
+    assert [(h["symbol"], h["managed"]) for h in state["broker"]["holdings"]] == [("AAA", True), ("GOLD", False)]
+    assert all(o["symbol"] != "AAA" for o in state["orders"])   # no buy slip for a stock already held
+    client.get("/api/cron", headers=auth)                       # a later daily run must not undo or redo the sync
+    assert client.get("/api/state").json["cash"] == 40000 - 3 * 150.0

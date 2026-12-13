@@ -74,3 +74,18 @@ def test_indicators_do_not_look_ahead():
     st = bot.run(bot.new_state(100000), P, full, 220, CFG)
     assert len(st["equity"]) == 180 and st["positions"]  # steady uptrend gets bought and held
 
+
+
+def test_adopting_broker_holdings_corrects_positions_and_cash():
+    st = bot.new_state(100000)
+    bot.step(st, day("d1", 100), CFG)
+    bot.step(st, day("d2", 100, entry=False), CFG)          # model: bought 166 @ 100
+    cash = st["cash"]
+    d = day("d2", 100, entry=False)
+    bot.adopt(st, {"AAA": {"qty": 100, "avg_price": 101.0}, "ZZZ": {"qty": 5, "avg_price": 10.0}}, d, CFG)
+    p = st["positions"]["AAA"]
+    assert p["qty"] == 100 and p["entry"] == 101.0 and p["stop"] == 94.0   # keeps its stop
+    assert np.isclose(st["cash"], cash + 166 * 100 - 100 * 101.0)          # paid less than the model assumed
+    assert "ZZZ" not in st["positions"]                                    # not a stock the bot trades
+    bot.adopt(st, {}, d, CFG)                                              # broker shows nothing held
+    assert st["positions"] == {} and np.isclose(st["cash"], cash + 166 * 100)

@@ -66,17 +66,18 @@ then lives in `.data/`). Tests: `pytest`.
 ## The model portfolio
 
 The bot keeps a model account that assumes you took every signal at the open, and bases its sell signals on it.
-If you skip a trade or get a different quantity, the model and your real account drift apart. There is no
-editing screen for that yet.
+If you skip a trade or get a different quantity, the model and your real account drift apart until the next
+Upstox sync corrects it.
 
 ## Upstox
 
-The bot does not talk to Upstox. Upstox's official MCP server is **read-only** (holdings, positions, orders,
-funds, profile), needs a browser login once a day, and cannot place orders. Orders stay manual in the Upstox app.
+Orders stay manual in the Upstox app: Upstox's official MCP server is **read-only** (holdings, positions,
+orders, funds), works only inside Claude, and needs a browser login once a day.
 
-Where it helps: connected to Claude, it lets Claude read your real funds and holdings and tell you where the model
-portfolio differs from your account. To connect, in Claude open Settings > Plugins >
-Add marketplace > `upstox/upstox-plugin-marketplace`, install `upstox-mcp`, then connect the `upstox` connector.
+What it adds: ask Claude to "sync Upstox" and it reads your real funds and holdings and posts them to the app.
+The bot then corrects its own positions to match what you really hold (for stocks on its list), and the
+dashboard shows your Upstox account and warns when your available funds are less than the cash the bot is
+planning with. Sync again after you trade. Steps for Claude are in `CLAUDE.md`.
 
 ## Files
 

@@ -89,13 +89,13 @@ def login():
 
 # ---------- dashboard ----------
 
-def refresh(budget=None):
+def refresh(budget=None, sync=False):
     """Run the bot for the saved (or a new) budget and store the result. None until a budget exists."""
     portfolio = load("portfolio.json")
     budget = budget or (portfolio or {}).get("budget")
     if not budget:
         return None
-    portfolio, data = bot.daily(portfolio, budget)
+    portfolio, data = bot.daily(portfolio, budget, load("broker.json"), sync)
     save("portfolio.json", portfolio)
     save("report.json", data)
     return data
@@ -120,11 +120,37 @@ def set_budget():
     return jsonify(dict(refresh(budget), protected=bool(PASSWORD)))
 
 
+def machine():
+    """True for callers holding the project's CRON_SECRET: Vercel Cron, and Claude pushing an Upstox snapshot."""
+    secret = os.environ.get("CRON_SECRET")
+    return bool(secret) and hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {secret}")
+
+
+@app.post("/api/broker")
+def broker():
+    """Store a snapshot of the real Upstox account and correct the model portfolio to match it.
+
+    Upstox's official MCP only works inside Claude, so Claude reads the account and posts it here.
+    """
+    if not machine():
+        return jsonify(error="unauthorized"), 401
+    body = request.get_json(silent=True) or {}
+    try:
+        snapshot = {"as_of": str(body["as_of"])[:40], "cash": float(body["cash"]), "holdings": [
+            {"symbol": str(h["symbol"])[:20], "qty": int(h["qty"]), "avg_price": float(h["avg_price"]),
+             "last_price": float(h["last_price"])} for h in body["holdings"]]}
+        assert all(h["qty"] > 0 and h["avg_price"] > 0 for h in snapshot["holdings"])
+    except (KeyError, TypeError, ValueError, AssertionError):
+        return jsonify(error="Expected as_of, cash and holdings[{symbol, qty, avg_price, last_price}]."), 400
+    save("broker.json", snapshot)
+    data = refresh(sync=True)
+    return jsonify(ok=True, synced=bool(data), positions=data and data["positions"])
+
+
 @app.get("/api/cron")
 def cron():
     """Daily run, called by Vercel Cron with the project's CRON_SECRET."""
-    secret = os.environ.get("CRON_SECRET")
-    if not secret or not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {secret}"):
+    if not machine():
         return jsonify(error="unauthorized"), 401
     data = refresh()
     token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")

@@ -227,6 +227,14 @@ function render() {
           h("li", null, h("span", null, h("b", null, w.symbol), " ", h("span", { class: "muted num" }, inr(w.close, 2))),
             h("span", { class: "num up" }, pct(w.mom, 0))))) : h("span", { class: "muted" }, "No stock is in an uptrend right now."),
           h("p", { class: "note" }, "Strongest uptrends by 6-month gain. Bought when a slot frees up and the price fits the budget.")))),
+    D.broker ? h("section", null, h("h2", null, "Your Upstox account"),
+      h("div", { class: "card" },
+        D.broker.cash < D.cash - 1 ? h("div", { class: "alert", style: "margin: 0 0 14px" },
+          `Upstox shows ${inr(D.broker.cash)} available, but the bot is planning with ${inr(D.cash)} of cash. Add funds in Upstox or lower the budget in Settings before placing orders.`) : null,
+        table(["Stock", "Qty", "Avg price", "Last", "Value", "Bot"], D.broker.holdings.map(x =>
+          [x.symbol, x.qty, inr(x.avg_price, 2), inr(x.last_price, 2), inr(x.qty * x.last_price), x.managed ? "manages it" : "ignores it"])),
+        h("p", { class: "note" }, `Read from Upstox on ${D.broker.as_of}. Available funds: ${inr(D.broker.cash)}. ` +
+          "The bot only manages stocks on its own list; it has no view on the others. Ask Claude to sync again after you trade."))) : null,
     h("section", null, h("h2", null, "Would this have worked?"),
       h("div", { class: "card" },
         h("div", { class: "legend" }, h("span", null, h("i", { style: "background:var(--series-1)" }), "Strategy"),

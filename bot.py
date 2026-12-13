@@ -172,6 +172,28 @@ def plan_buys(st, day, cfg):
     return equity
 
 
+def adopt(st, holdings, day, cfg):
+    """Make the model's positions match the broker's, for stocks the bot trades. Cash absorbs the cost difference."""
+    pos = st["positions"]
+    for sym in sorted(set(pos) | set(holdings)):
+        close = day["close"].get(sym, np.nan)
+        if not close > 0:  # not a stock the bot trades (or no price today): leave it alone
+            continue
+        real, model = holdings.get(sym), pos.get(sym)
+        qty = int(real["qty"]) if real else 0
+        if model and model["qty"] == qty and abs(model["entry"] - real["avg_price"]) < 0.01:
+            continue
+        st["cash"] += (model["qty"] * model["entry"] if model else 0) - (qty * real["avg_price"] if qty else 0)
+        if qty:
+            stop = np.floor((close - cfg["atr_stop_mult"] * day["atr"][sym]) * 20) / 20
+            pos[sym] = dict(model or {"entry_date": day["date"], "stop": stop, "high": close, "last": close},
+                            qty=qty, entry=round(real["avg_price"], 2))
+        else:
+            del pos[sym]
+        st["events"].append({"date": day["date"], "type": "SYNCED", "symbol": sym,
+                             "text": f"Set to {qty} shares to match Upstox (the bot had {model['qty'] if model else 0})"})
+
+
 def day_at(P, I, i):
     day = {k: P[k].iloc[i] for k in ("open", "low", "close")}
     day.update({k: I[k].iloc[i] for k in ("atr", "sma50", "entry", "mom")})
@@ -211,8 +233,10 @@ def backtest(P, I, nifty, cfg):
     }
 
 
-def report(st, P, I, nifty, bt, failed, cfg):
+def report(st, P, I, nifty, bt, failed, cfg, broker=None):
     c, last = P["close"].iloc[-1], P["close"].index[-1]
+    if broker:  # which broker holdings the bot manages: only stocks in its universe
+        broker = dict(broker, holdings=[dict(h, managed=h["symbol"] in c.index) for h in broker["holdings"]])
     equity = st["equity"][-1][1] if st["equity"] else st["cash"]
     queued = list(st["positions"]) + [o["symbol"] for o in st["orders"]]
     affordable = I["entry"].iloc[-1] & (c <= equity / cfg["max_positions"])
@@ -227,7 +251,7 @@ def report(st, P, I, nifty, bt, failed, cfg):
         "events": st["events"][-15:][::-1], "trades": st["trades"][-30:][::-1],
         "watchlist": [{"symbol": s, "close": round(c[s], 2), "mom": round(m, 3)} for s, m in watch.items()],
         "live_equity": st["equity"][-250:], "backtest": bt, "failed": failed,
-        "universe": P["close"].shape[1],
+        "universe": P["close"].shape[1], "broker": broker,
     }
 
 
@@ -248,8 +272,12 @@ def message(d):
     return "\n".join(lines)
 
 
-def daily(st, budget):
-    """Bring the portfolio up to the latest close for this budget. Returns (portfolio, dashboard data)."""
+def daily(st, budget, broker=None, sync=False):
+    """Bring the portfolio up to the latest close for this budget. Returns (portfolio, dashboard data).
+
+    broker is the last snapshot of the real account (shown on the dashboard). With sync=True it was
+    read just now, so the model's positions are corrected to match it.
+    """
     cfg = dict(json.loads((ROOT / "config.json").read_text()), budget=float(budget))
     P, nifty, failed = load_market((ROOT / "universe.txt").read_text().split())
     I = indicators(P, nifty, cfg)
@@ -262,9 +290,12 @@ def daily(st, budget):
     st["budget"] = cfg["budget"]
     start = cal.searchsorted(pd.Timestamp(st["last_date"]), side="right")
     run(st, P, I, start, cfg)
-    if changed and start == len(cal):  # budget changed with no new bar: re-size the buys still waiting
-        st["orders"] = [o for o in st["orders"] if o["side"] == "SELL"]
-        st["equity"][-1][1] = round(plan_buys(st, day_at(P, I, len(cal) - 1), cfg), 2)
+    last = day_at(P, I, len(cal) - 1)
+    if sync:  # only a fresh snapshot may overrule the model: an old one would undo trades made since
+        adopt(st, {h["symbol"]: h for h in broker["holdings"]}, last, cfg)
+    if sync or (changed and start == len(cal)):  # holdings or budget changed after the plan was made: plan again
+        st["orders"] = [o for o in st["orders"] if o["side"] == "SELL" and o["symbol"] in st["positions"]]
+        st["equity"][-1][1] = round(plan_buys(st, last, cfg), 2)
     st["events"], st["equity"] = st["events"][-200:], st["equity"][-2000:]
-    data = report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg)
+    data = report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg, broker)
     return json.loads(json.dumps(st, default=float)), json.loads(json.dumps(data, default=float))
