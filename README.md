@@ -41,43 +41,33 @@ Read this before trusting those numbers:
 - Nifty figures exclude dividends (roughly 1.3% a year more).
 - It loses on most trades and will sit through falls of a quarter of the account. Paper-trade it for a month first.
 
-## Setup
+## How it runs
 
-The repo is public, so nothing personal is stored in the clear. The dashboard and the portfolio file are
-encrypted with your password (AES-256-GCM); the budget lives inside the encrypted portfolio.
+It is one small web app on Vercel:
 
-1. **Password:** repo Settings > Secrets and variables > Actions > New repository secret, named
-   `DASHBOARD_PASSWORD`. Use a long passphrase, four or more random words: the encrypted page is public,
-   so a short password can be guessed offline. Without this secret the bot stops and publishes nothing.
-2. **First run:** Actions > Daily signals > Run workflow. After that it runs by itself at 18:00 IST on weekdays.
-3. **Dashboard:** Settings > Pages > Deploy from a branch > this branch, folder `/docs`.
-   The page asks for the password and decrypts in your browser; let the browser save it.
-4. **Budget:** open the dashboard, unlock it and enter your budget. Saving opens a GitHub issue that holds the
-   amount encrypted with your password; press Create, and the bot picks it up, re-runs and closes the issue.
-   Only issues opened by the repo owner are read.
-5. **Telegram (optional):** create a bot with @BotFather, then add secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+- `public/index.html` is the dashboard.
+- `app.py` is the server: it checks the password, saves the budget, and runs the bot.
+- Vercel Cron calls `/api/cron` at 18:00 IST on weekdays (protected by `CRON_SECRET`), which is the daily run.
+- The portfolio is kept in a private Vercel Blob store. Nothing personal is in this repository.
 
-**Changing the budget:** use "Change budget" on the dashboard. An increase is treated as a deposit and gets
-invested as slots free up (existing holdings are not topped up). A decrease is a withdrawal; if it is more than
-the free cash, the dashboard tells you how much to sell.
+**Budget:** set it in the dashboard under Settings and change it whenever you like. Raising it is treated as a
+deposit and gets invested as slots free up (existing holdings are not topped up). Lowering it is a withdrawal;
+if that is more than the free cash, the dashboard tells you how much to sell.
 
-**Changing the password:** add the current one as `OLD_DASHBOARD_PASSWORD`, set the new `DASHBOARD_PASSWORD`,
-run the workflow once, then delete the old secret.
+**Password:** add an environment variable `DASHBOARD_PASSWORD` to the Vercel project and redeploy. Until it is
+set, anyone with the link can open the dashboard and change the budget. Five wrong attempts lock the login for
+15 minutes. Changing the variable signs everyone out.
 
-Run it yourself: `pip install -r requirements.txt && BUDGET=40000 python bot.py` (add `DASHBOARD_PASSWORD=...`
-to read or write the encrypted portfolio). Tests: `pytest`.
+**Telegram (optional):** add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` to get the daily message on your phone.
+
+Run it on your own machine: `pip install -r requirements.txt pytest && flask run` serves the API (the portfolio
+then lives in `.data/`). Tests: `pytest`.
 
 ## The model portfolio
 
-`state/portfolio.enc` is a model account that assumes you took every signal at the open. Sell signals are
-based on it. If you skip a trade or get a different quantity, correct it on your own machine:
-
-```
-export DASHBOARD_PASSWORD='...'
-python -c "import bot, json; print(json.dumps(bot.load_state(), indent=1))" > p.json   # decrypt
-# edit p.json, then:
-python -c "import bot, json; bot.save_state(json.load(open('p.json')))" && rm p.json    # encrypt, then commit
-```
+The bot keeps a model account that assumes you took every signal at the open, and bases its sell signals on it.
+If you skip a trade or get a different quantity, the model and your real account drift apart. There is no
+editing screen for that yet.
 
 ## Upstox
 
@@ -90,11 +80,13 @@ Add marketplace > `upstox/upstox-plugin-marketplace`, install `upstox-mcp`, then
 
 ## Files
 
-- `bot.py`: data download, rules, backtest, daily run (one engine drives both the backtest and the live portfolio)
-- `config.json`: risk settings (the budget is not stored here)
+- `bot.py`: price download, rules, backtest (one engine drives both the backtest and the live portfolio)
+- `app.py`: web server (dashboard API, password gate, budget, daily run)
+- `public/index.html`: the dashboard
+- `config.json`: risk settings (the budget is set in the dashboard, not here)
 - `universe.txt`: stocks scanned (NSE symbols)
-- `dashboard.html`: dashboard template; the built page is `docs/index.html`
-- `test_bot.py`: checks sizing, fills, stops, costs and that indicators never look ahead
+- `vercel.json`: daily schedule and function settings
+- `test_bot.py`, `test_app.py`: checks for sizing, fills, stops, costs, look-ahead, budget changes and the password gate
 
 ## Limits
 

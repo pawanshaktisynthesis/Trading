@@ -1,0 +1,134 @@
+"""Web app for the trading bot: dashboard API, password gate, budget setting and the daily run.
+
+Runs on Vercel (Flask). The portfolio lives in a private Vercel Blob store; on your own machine,
+without a store, it falls back to files in .data/.
+"""
+import hmac
+import json
+import os
+import time
+from pathlib import Path
+
+import requests
+from flask import Flask, jsonify, request
+
+import bot
+
+app = Flask(__name__)
+PASSWORD = os.environ.get("DASHBOARD_PASSWORD")  # unset = the dashboard is open to anyone with the link
+ON_BLOB = bool(os.environ.get("BLOB_READ_WRITE_TOKEN"))
+LOCAL = Path(__file__).parent / ".data"
+SESSION_DAYS = 30
+
+
+# ---------- storage ----------
+# Blob reads can lag a write by up to a minute. That is safe here: every run replays any trading
+# days the portfolio it read has not seen yet, so a stale read ends in the same portfolio.
+
+def load(name):
+    if ON_BLOB:
+        from vercel.blob import sync as blob
+        try:
+            raw = blob.get_blob(name, access="private").body
+        except blob.BlobNotFoundError:
+            return None
+    else:
+        raw = (LOCAL / name).read_bytes() if (LOCAL / name).exists() else None
+    return json.loads(raw) if raw else None
+
+
+def save(name, obj):
+    raw = json.dumps(obj).encode()
+    if ON_BLOB:
+        from vercel.blob import sync as blob
+        blob.put_blob(name, raw, access="private", allow_overwrite=True,
+                      content_type="application/json", cache_control_max_age=60)
+    else:
+        LOCAL.mkdir(exist_ok=True)
+        (LOCAL / name).write_bytes(raw)
+
+
+# ---------- password gate ----------
+
+def _sign(expiry):
+    return hmac.new(PASSWORD.encode(), f"session:{expiry}".encode(), "sha256").hexdigest()
+
+
+def authed():
+    if not PASSWORD:
+        return True
+    expiry, _, sig = request.cookies.get("session", "").partition(".")
+    return expiry.isdigit() and int(expiry) > time.time() and hmac.compare_digest(sig, _sign(expiry))
+
+
+@app.post("/api/login")
+def login():
+    if not PASSWORD:
+        return jsonify(ok=True)
+    guard = load("auth.json") or {"fails": 0, "until": 0}
+    if guard["until"] > time.time():
+        return jsonify(error="Too many wrong attempts. Try again in 15 minutes."), 429
+    given = str((request.get_json(silent=True) or {}).get("password", ""))
+    if not hmac.compare_digest(given.encode(), PASSWORD.encode()):
+        fails = guard["fails"] + 1
+        save("auth.json", {"fails": fails % 5, "until": time.time() + 900 if fails >= 5 else 0})
+        return jsonify(error="Wrong password."), 401
+    if guard["fails"]:
+        save("auth.json", {"fails": 0, "until": 0})
+    expiry = int(time.time()) + SESSION_DAYS * 86400
+    resp = jsonify(ok=True)
+    resp.set_cookie("session", f"{expiry}.{_sign(expiry)}", max_age=SESSION_DAYS * 86400,
+                    httponly=True, secure="VERCEL" in os.environ, samesite="Strict")
+    return resp
+
+
+# ---------- dashboard ----------
+
+def refresh(budget=None):
+    """Run the bot for the saved (or a new) budget and store the result. None until a budget exists."""
+    portfolio = load("portfolio.json")
+    budget = budget or (portfolio or {}).get("budget")
+    if not budget:
+        return None
+    portfolio, data = bot.daily(portfolio, budget)
+    save("portfolio.json", portfolio)
+    save("report.json", data)
+    return data
+
+
+@app.get("/api/state")
+def state():
+    if not authed():
+        return jsonify(error="login"), 401
+    return jsonify(dict(load("report.json") or {"setup": True}, protected=bool(PASSWORD)))
+
+
+@app.post("/api/budget")
+def set_budget():
+    if not authed():
+        return jsonify(error="login"), 401
+    try:
+        budget = float((request.get_json(silent=True) or {}).get("budget"))
+        assert 1000 <= budget <= 1e9
+    except (TypeError, ValueError, AssertionError):
+        return jsonify(error="Enter a budget between ₹1,000 and ₹100 crore."), 400
+    return jsonify(dict(refresh(budget), protected=bool(PASSWORD)))
+
+
+@app.get("/api/cron")
+def cron():
+    """Daily run, called by Vercel Cron with the project's CRON_SECRET."""
+    secret = os.environ.get("CRON_SECRET")
+    if not secret or not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {secret}"):
+        return jsonify(error="unauthorized"), 401
+    data = refresh()
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if data and token and chat:
+        requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                      json={"chat_id": chat, "text": bot.message(data)}, timeout=20)
+    return jsonify(ok=True, date=data and data["date"])
+
+
+@app.errorhandler(RuntimeError)
+def data_problem(error):  # price download failed: nothing was saved
+    return jsonify(error=str(error)), 502

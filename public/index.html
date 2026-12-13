@@ -114,7 +114,7 @@ footer p { max-width: 78ch; }
 <body>
 <main id="app"></main>
 <script>
-let D = /*DATA*/null;
+let D = null;
 const inr = (n, d = 0) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct = (x, d = 1) => (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
 const day = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
@@ -195,6 +195,7 @@ function chart(box, curve) {
 
 function render() {
   const app = document.getElementById("app"), bt = D.backtest;
+  app.replaceChildren();
   const invested = D.positions.reduce((a, p) => a + p.qty * p.last, 0);
   const held = new Set(D.orders.map(o => o.symbol));
   app.append(...[
@@ -207,7 +208,6 @@ function render() {
       D.orders.length ? h("div", { class: "slips" }, D.orders.map(slip))
         : h("div", { class: "none" }, D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
           : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.")),
-    PW && D.repo ? h("details", null, h("summary", null, "Change budget"), budgetForm()) : null,
     D.cash < 0 ? h("div", { class: "alert" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
     D.budget < 25000 ? h("div", { class: "alert" }, `With ${inr(D.budget)}, the ₹16 demat charge on every sale and whole-share sizing eat most of the edge. In testing, budgets under ₹25,000 barely broke even.`) : null,
     h("div", { class: "strip" },
@@ -252,6 +252,9 @@ function render() {
         h("div", { class: "card" }, D.events.length ? h("ul", { class: "plain" }, D.events.map(e =>
           h("li", null, h("span", null, h("b", null, e.symbol), " ", e.text), h("span", { class: "muted num" }, e.date.slice(5)))))
           : h("span", { class: "muted" }, "Nothing has happened yet.")))),
+    h("section", { id: "settings" }, h("h2", null, "Settings"), h("div", { class: "card" }, budgetForm(),
+      h("p", { class: "note" }, "Raising the budget is treated as a deposit and gets invested as slots free up. Lowering it is a withdrawal."),
+      D.protected ? null : h("p", { class: "note" }, "No password is set yet: anyone with this link can open the dashboard and change the budget."))),
     h("footer", null,
       h("p", null, `Updated ${D.generated}. Scans ${D.universe} large NSE stocks after each close. ` +
         (D.failed.length ? `No data today for: ${D.failed.join(", ")}. ` : "") +
@@ -259,54 +262,52 @@ function render() {
       h("p", null, "The portfolio shown is a model that assumes every order was filled at the open. This is a rule-based tool for your own decisions, not investment advice from a SEBI-registered adviser. It places no orders. You can lose money."))].filter(Boolean));
   chart(document.getElementById("chart"), bt.curve);
 }
-let PW = null, ITERS = 0;  // kept in memory after unlock so a budget change can be sealed the same way
-async function keyFor(password, salt) {
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: ITERS, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const data = await r.json().catch(() => ({ error: "The server did not answer properly. Try again." }));
+  return { ok: r.ok, status: r.status, data };
 }
-async function unseal(password) {
-  const raw = Uint8Array.from(atob(D.sealed), c => c.charCodeAt(0));
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, await keyFor(password, raw.slice(0, 16)), raw.slice(28));
-  return JSON.parse(new TextDecoder().decode(plain));
+function show() {
+  const app = document.getElementById("app");
+  if (!D.setup) return render();
+  app.replaceChildren(h("div", { class: "hero" }, h("h1", null, "Set your budget"),
+    h("p", null, "Tell the bot how much money it is working with. It sizes every order to this amount, and you can change it in Settings whenever you add or withdraw money."),
+    budgetForm()));
 }
-async function seal(obj) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await keyFor(PW, salt), new TextEncoder().encode(JSON.stringify(obj)));
-  return btoa(String.fromCharCode(...salt, ...iv, ...new Uint8Array(ct)));
-}
-// The page is static, so a new budget travels as an encrypted GitHub issue that the bot reads and closes.
 function budgetForm() {
   const input = h("input", { id: "budget", type: "number", inputmode: "numeric", min: 1000, step: 1, required: "", placeholder: "Amount in ₹" });
   if (D.budget) input.value = D.budget;
-  const button = h("button", null, "Save budget");
-  const form = h("form", { class: "budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", null, input, button),
-    h("p", { class: "note" }, "Opens GitHub with an encrypted request. Press Create there to confirm. The dashboard updates about 3 minutes later."));
+  const button = h("button", null, "Save budget"), status = h("p", { class: "note", role: "status" });
+  const form = h("form", { class: "budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", null, input, button), status);
   form.addEventListener("submit", async e => {
     e.preventDefault(); button.disabled = true;
-    const body = await seal({ budget: Number(input.value) });
-    location.assign(`https://github.com/${D.repo}/issues/new?title=${encodeURIComponent("Set budget")}&body=${encodeURIComponent(body)}`);
+    status.textContent = "Saving and re-checking about 190 stocks. This takes up to a minute.";
+    const r = await api("/api/budget", { budget: Number(input.value) }).catch(() => ({ data: { error: "Could not reach the server. Check your connection and try again." } }));
+    if (r.status === 401) return start();
+    if (!r.ok) { status.textContent = r.data.error || "That did not work. Try again."; button.disabled = false; return; }
+    D = r.data; show(); scrollTo(0, 0);
   });
   return form;
 }
-function setup() {
-  document.getElementById("app").append(h("div", { class: "hero" }, h("h1", null, "Set your budget"),
-    h("p", null, "Tell the bot how much money it is working with. It sizes every order to this amount, and you can change it here whenever you add or withdraw money."),
-    budgetForm()));
-}
-function lock() {
+function login() {
   const input = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: "" });
   const error = h("p", { role: "alert" }), button = h("button", null, "Unlock");
   const form = h("form", { class: "lock" }, h("h1", null, "Trading Desk"), h("label", { for: "pw" }, "Password"), input, button, error);
   form.addEventListener("submit", async e => {
     e.preventDefault(); button.disabled = true; error.textContent = "";
-    try { ITERS = D.iters; D = await unseal(input.value); PW = input.value; form.remove(); D.setup ? setup() : render(); }
-    catch { error.textContent = "Wrong password. Try again."; button.disabled = false; input.select(); }
+    const r = await api("/api/login", { password: input.value }).catch(() => ({ data: { error: "Could not reach the server. Try again." } }));
+    if (r.ok) return start();
+    error.textContent = r.data.error; button.disabled = false; input.select();
   });
-  document.getElementById("app").append(form); input.focus();
+  document.getElementById("app").replaceChildren(form); input.focus();
 }
-if (!D) document.getElementById("app").textContent = "No data yet. Run bot.py to build this page.";
-else if (D.sealed) lock(); else render();  // an unsealed page is a local run: budget comes from BUDGET there
+async function start() {
+  const r = await api("/api/state").catch(() => null);
+  if (!r) return document.getElementById("app").replaceChildren(h("p", { class: "none" }, "Could not reach the server. Check your connection and reload."));
+  if (r.status === 401) return login();
+  D = r.data; show();
+}
+start();
 </script>
 </body>
 </html>

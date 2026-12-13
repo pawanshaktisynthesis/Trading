@@ -1,4 +1,4 @@
-"""Daily swing-trading signal bot for NSE stocks. Signals only: it never places orders.
+"""Swing-trading signal engine for NSE stocks. Signals only: it never places orders.
 
 Rules (long-only, delivery):
   market filter  Nifty 50 above its 200-day average, else no new buys
@@ -8,93 +8,30 @@ Rules (long-only, delivery):
   sell           trailing stop (highest close - k x ATR) or a close below the 50DMA
 Signals are computed on the close and acted on at the next day's open.
 """
-import base64
 import datetime as dt
-import hashlib
 import json
-import os
-import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import requests
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).parent
-STATE = ROOT / "state" / "portfolio.json"
-SEALED = ROOT / "state" / "portfolio.enc"
-PASSWORD = os.environ.get("DASHBOARD_PASSWORD")
-KDF_ITERS = 600_000
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-
-
-# ---------- password protection (AES-256-GCM, key from PBKDF2; the page decrypts in the browser) ----------
-
-def seal(data, password):
-    salt, nonce = os.urandom(16), os.urandom(12)
-    key = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, KDF_ITERS)
-    return salt + nonce + AESGCM(key).encrypt(nonce, data, None)
-
-
-def unseal(blob, password):
-    key = hashlib.pbkdf2_hmac("sha256", password.encode(), blob[:16], KDF_ITERS)
-    return AESGCM(key).decrypt(blob[16:28], blob[28:], None)
-
-
-def load_state():
-    if not SEALED.exists():
-        return json.loads(STATE.read_text()) if STATE.exists() else None
-    # OLD_DASHBOARD_PASSWORD lets one run re-encrypt the portfolio after a password change
-    for pw in filter(None, (PASSWORD, os.environ.get("OLD_DASHBOARD_PASSWORD"))):
-        try:
-            return json.loads(unseal(SEALED.read_bytes(), pw))
-        except InvalidTag:
-            pass
-    sys.exit("state/portfolio.enc does not open with DASHBOARD_PASSWORD; nothing changed.")
-
-
-def save_state(st):
-    STATE.parent.mkdir(exist_ok=True)
-    text = json.dumps(st, indent=1, default=float)
-    if PASSWORD:
-        SEALED.write_bytes(seal(text.encode(), PASSWORD))
-        STATE.unlink(missing_ok=True)
-    else:
-        STATE.write_text(text)
-
-
-def requested_budget():
-    """A budget typed into the dashboard arrives as an issue body, sealed in the browser with the password."""
-    blob = os.environ.get("BUDGET_REQUEST")
-    if not blob:
-        return None
-    try:
-        return json.loads(unseal(base64.b64decode(blob.strip()), PASSWORD))["budget"]
-    except (InvalidTag, ValueError, KeyError, TypeError):
-        sys.exit("The budget request does not open with DASHBOARD_PASSWORD; nothing changed.")
-
-
-def publish(payload):
-    """Write the dashboard, sealing the data when a password is set."""
-    if PASSWORD:
-        payload = json.dumps({"sealed": base64.b64encode(seal(payload.encode(), PASSWORD)).decode(), "iters": KDF_ITERS})
-    (ROOT / "docs").mkdir(exist_ok=True)
-    (ROOT / "docs" / "index.html").write_text((ROOT / "dashboard.html").read_text().replace("/*DATA*/null", payload))
 
 
 # ---------- data ----------
 
 def fetch(symbol):
     """10y of daily OHLCV from Yahoo, split-adjusted. None if unavailable."""
-    for attempt in range(4):
+    for attempt in range(3):
         host = "query1" if attempt % 2 == 0 else "query2"
         try:
             r = requests.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}",
                              params={"range": "10y", "interval": "1d"},
-                             headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+                             headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
             if r.status_code == 404:
                 return None
             r.raise_for_status()
@@ -109,24 +46,20 @@ def fetch(symbol):
                 df = df.iloc[:-1]
             return df
         except Exception:
-            time.sleep(2 * (attempt + 1))
+            time.sleep(attempt + 1)
     return None
 
 
 def load_market(symbols):
     nifty = fetch("^NSEI")
     if nifty is None:
-        sys.exit("Could not fetch Nifty 50 data; nothing changed.")
-    frames, failed = {}, []
-    for s in symbols:
-        df = fetch(s + ".NS")
-        if df is None or len(df) < 250:
-            failed.append(s)
-        else:
-            frames[s] = df
-        time.sleep(0.1)
+        raise RuntimeError("Could not fetch Nifty 50 prices. Nothing was changed; try again in a few minutes.")
+    with ThreadPoolExecutor(8) as pool:  # ~190 requests: a few seconds in parallel instead of minutes
+        fetched = dict(zip(symbols, pool.map(lambda s: fetch(s + ".NS"), symbols)))
+    frames = {s: df for s, df in fetched.items() if df is not None and len(df) >= 250}
+    failed = [s for s in symbols if s not in frames]
     if len(failed) > len(symbols) / 2:
-        sys.exit(f"{len(failed)}/{len(symbols)} symbols failed to download; nothing changed.")
+        raise RuntimeError(f"Prices failed to download for {len(failed)} of {len(symbols)} stocks. Nothing was changed.")
     P = {f: pd.DataFrame({s: d[f] for s, d in frames.items()}).reindex(nifty.index)
          for f in ("open", "high", "low", "close", "volume")}
     return P, nifty["close"], failed
@@ -315,25 +248,10 @@ def message(d):
     return "\n".join(lines)
 
 
-def main():
-    if os.environ.get("GITHUB_ACTIONS") and not PASSWORD:
-        # the repo and its Pages site are public: never publish the portfolio unencrypted
-        sys.exit("Add a DASHBOARD_PASSWORD repository secret, then run this again.")
-    cfg = json.loads((ROOT / "config.json").read_text())
-    st = load_state()
-    repo = os.environ.get("GITHUB_REPOSITORY")  # lets the dashboard send budget changes back
-    # the budget is set from the dashboard (or BUDGET=... on your own machine) and then lives in the portfolio
-    budget = requested_budget() or os.environ.get("BUDGET") or (st or {}).get("budget")
-    if not budget and PASSWORD:
-        publish(json.dumps({"setup": True, "repo": repo}))
-        return print("No budget yet. Published the setup page: set a budget from the dashboard.")
-    try:
-        cfg["budget"] = float(budget)
-        assert cfg["budget"] > 0
-    except (TypeError, ValueError, AssertionError):
-        sys.exit("No budget yet. Run with your amount in rupees, for example BUDGET=40000 python bot.py")
-    symbols = [s.strip() for s in (ROOT / "universe.txt").read_text().split() if s.strip()]
-    P, nifty, failed = load_market(symbols)
+def daily(st, budget):
+    """Bring the portfolio up to the latest close for this budget. Returns (portfolio, dashboard data)."""
+    cfg = dict(json.loads((ROOT / "config.json").read_text()), budget=float(budget))
+    P, nifty, failed = load_market((ROOT / "universe.txt").read_text().split())
     I = indicators(P, nifty, cfg)
     cal = P["close"].index
 
@@ -348,18 +266,5 @@ def main():
         st["orders"] = [o for o in st["orders"] if o["side"] == "SELL"]
         st["equity"][-1][1] = round(plan_buys(st, day_at(P, I, len(cal) - 1), cfg), 2)
     st["events"], st["equity"] = st["events"][-200:], st["equity"][-2000:]
-    save_state(st)
-
     data = report(st, P, I, nifty, backtest(P, I, nifty, cfg), failed, cfg)
-    data["repo"] = repo
-    publish(json.dumps(data, default=float))
-    msg = message(data)
-    print("Done. Open the dashboard for the signals." if PASSWORD else msg)  # CI logs are public
-    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
-    if token and chat:
-        requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                      json={"chat_id": chat, "text": msg}, timeout=20).raise_for_status()
-
-
-if __name__ == "__main__":
-    main()
+    return json.loads(json.dumps(st, default=float)), json.loads(json.dumps(data, default=float))

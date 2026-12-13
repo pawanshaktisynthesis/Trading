@@ -1,0 +1,72 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+import app as web
+import bot
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    idx = pd.bdate_range("2020-01-01", periods=400)
+    rng = np.random.default_rng(0)
+    c = pd.DataFrame({s: 100 * np.exp(np.cumsum(rng.normal(0.002, 0.01, 400))) for s in ("AAA", "BBB")}, index=idx)
+    P = {"open": c, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": c * 0 + 1e7}
+    monkeypatch.setattr(bot, "load_market", lambda symbols: (P, c["AAA"], []))
+    monkeypatch.setattr(web, "LOCAL", tmp_path)
+    monkeypatch.setattr(web, "ON_BLOB", False)
+    monkeypatch.setattr(web, "PASSWORD", None)
+    return web.app.test_client()
+
+
+def test_budget_is_set_and_changed_from_the_dashboard(client):
+    assert client.get("/api/state").json == {"setup": True, "protected": False}
+    assert client.post("/api/budget", json={"budget": "lots"}).status_code == 400
+    assert client.post("/api/budget", json={"budget": 5}).status_code == 400
+
+    first = client.post("/api/budget", json={"budget": 40000}).json
+    assert first["budget"] == 40000 and first["cash"] == 40000 and first["orders"]
+    assert client.get("/api/state").json["budget"] == 40000  # saved, not just returned
+
+    raised = client.post("/api/budget", json={"budget": 60000}).json
+    assert raised["budget"] == 60000 and raised["cash"] == 60000  # the extra 20,000 is a deposit
+    bigger = {o["symbol"]: o["qty"] for o in raised["orders"]}
+    assert all(bigger[o["symbol"]] > o["qty"] for o in first["orders"])  # waiting buys are re-sized
+
+
+def test_failed_price_download_changes_nothing(client, monkeypatch):
+    client.post("/api/budget", json={"budget": 40000})
+    monkeypatch.setattr(bot, "load_market", lambda symbols: (_ for _ in ()).throw(RuntimeError("Yahoo is down")))
+    r = client.post("/api/budget", json={"budget": 90000})
+    assert r.status_code == 502 and r.json == {"error": "Yahoo is down"}
+    assert client.get("/api/state").json["budget"] == 40000
+
+
+def test_password_gate(client, monkeypatch):
+    monkeypatch.setattr(web, "PASSWORD", "open sesame")
+    assert client.get("/api/state").status_code == 401
+    assert client.post("/api/budget", json={"budget": 40000}).status_code == 401
+    assert client.post("/api/login", json={"password": "guess"}).status_code == 401
+
+    client.set_cookie("session", "9999999999.forged")
+    assert client.get("/api/state").status_code == 401
+
+    assert client.post("/api/login", json={"password": "open sesame"}).status_code == 200
+    assert client.get("/api/state").json == {"setup": True, "protected": True}
+
+
+def test_repeated_wrong_passwords_lock_the_login(client, monkeypatch):
+    monkeypatch.setattr(web, "PASSWORD", "open sesame")
+    for _ in range(5):
+        assert client.post("/api/login", json={"password": "guess"}).status_code == 401
+    assert client.post("/api/login", json={"password": "open sesame"}).status_code == 429
+
+
+def test_daily_run_needs_the_cron_secret(client, monkeypatch):
+    assert client.get("/api/cron").status_code == 401  # no secret configured: nobody can trigger it
+    monkeypatch.setenv("CRON_SECRET", "s3cret-value-1234")
+    assert client.get("/api/cron", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    ok = {"Authorization": "Bearer s3cret-value-1234"}
+    assert client.get("/api/cron", headers=ok).json == {"ok": True, "date": None}  # no budget yet: nothing to do
+    client.post("/api/budget", json={"budget": 40000})
+    assert client.get("/api/cron", headers=ok).json["date"] == "2021-07-13"
