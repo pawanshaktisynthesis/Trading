@@ -90,6 +90,8 @@ tr.why > td { text-align: left; white-space: normal; font-family: var(--font-bod
   background: var(--color-paper-3); padding-block: var(--space-sm); }
 @media (max-width: 44rem) {
   :root { --gutter: 16px; }
+  .bar .wrap { flex-wrap: wrap; gap: 0; padding-top: var(--space-xs); }
+  .tabs { width: 100%; } .tabs a { flex: 1; justify-content: center; padding: 0 var(--space-2xs); }
   .figures { grid-template-columns: repeat(2, 1fr); }
   .figures > div:nth-child(odd) { border-left: 0; } .figures > div:nth-child(n+3) { border-top: 1px solid var(--color-rule); }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -129,6 +131,11 @@ button:disabled { background: var(--color-paper-3); border-color: var(--color-ru
 .lock { max-width: 360px; margin: 16vh auto 0; display: grid; gap: var(--space-md); }
 details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; padding-inline: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); }
 details > summary:hover { color: var(--color-ink); }
+.change { margin-bottom: var(--space-md); }
+.change > summary { display: inline-flex; padding: 0 var(--space-md); border: 1px solid var(--color-rule-2); border-radius: var(--radius-control);
+  color: var(--color-ink); font-weight: 500; list-style: none; }
+.change > summary::-webkit-details-marker { display: none; }
+.change[open] > summary { margin-bottom: var(--space-sm); }
 
 /* chart */
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); font-size: var(--text-sm); color: var(--color-ink-2); }
@@ -244,6 +251,7 @@ function today() {
   return h("section", { id: "today" },
     h("div", { class: "head" }, h("h1", null, "Orders for the next market open"),
       h("p", null, `From the close of ${day(D.date)}, for a budget of ${inr(D.budget)}`)),
+    h("details", { class: "change" }, h("summary", null, "Change budget"), budgetForm("budget-today")),
     h("p", { class: "state " + (D.risk_on ? "ok" : "bad") },
       D.risk_on ? `Market in an uptrend: Nifty ${D.nifty.toLocaleString("en-IN")} is above its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. New buys are allowed.`
         : `Market in a downtrend: Nifty ${D.nifty.toLocaleString("en-IN")} is below its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. No new buys.`),
@@ -361,11 +369,11 @@ function show() {
     h("p", { class: "muted" }, "Tell the bot how much money it is working with. It sizes every order to this amount, and you can change it in Settings whenever you add or withdraw money."),
     budgetForm()));
 }
-function budgetForm() {
-  const input = h("input", { id: "budget", type: "number", inputmode: "numeric", min: 1000, step: 1, required: "", placeholder: "Amount in ₹" });
+function budgetForm(id = "budget") {
+  const input = h("input", { id, type: "number", inputmode: "numeric", min: 1000, step: 1, required: "", placeholder: "Amount in ₹" });
   if (D.budget) input.value = D.budget;
   const button = h("button", null, "Save budget"), status = h("p", { role: "status" });
-  const form = h("form", { class: "field budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", { class: "row" }, input, button), status);
+  const form = h("form", { class: "field budget" }, h("label", { for: id }, "Budget for this bot (₹)"), h("div", { class: "row" }, input, button), status);
   form.addEventListener("submit", async e => {
     e.preventDefault(); button.disabled = true; button.textContent = "Saving";
     status.textContent = "Re-checking about 500 stocks. This takes up to a minute.";
