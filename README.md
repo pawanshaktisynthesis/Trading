@@ -56,6 +56,15 @@ Run it yourself: `pip install -r requirements.txt && python bot.py`. Tests: `pyt
 `state/portfolio.json` is a model account that assumes you took every signal at the open. Sell signals are
 based on it. If you skip a trade or get a different quantity, edit that file so it matches your real holdings.
 
+## Upstox
+
+The bot does not talk to Upstox. Upstox's official MCP server is **read-only** (holdings, positions, orders,
+funds, profile), needs a browser login once a day, and cannot place orders. Orders stay manual in the Upstox app.
+
+Where it helps: connected to Claude, it lets Claude read your real funds and holdings and correct
+`state/portfolio.json` so the model matches your account. To connect, in Claude open Settings > Plugins >
+Add marketplace > `upstox/upstox-plugin-marketplace`, install `upstox-mcp`, then connect the `upstox` connector.
+
 ## Files
 
 - `bot.py`: data download, rules, backtest, daily run (one engine drives both the backtest and the live portfolio)
