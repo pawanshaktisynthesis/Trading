@@ -104,6 +104,14 @@ outrunning the Nifty 50, which a broader index fund also captures; the spread be
 having to pick. The lower figures assume half the companies now missing from the data lost 87%. Fractional
 shares assumed, so real whole-share SIPs do a little worse. The desk has no tested way to choose the five.
 
+**Picking the five for a stock SIP** (TESTED HERE, failed): four rules, each choosing 5 stocks from different
+industries at 9 start dates (2018 to 2022) for a 5-year SIP. Pass mark, set first: beat both the index SIP and
+the median random basket in 7 of 9. Strongest momentum managed both in 4 of 9, most traded in 1, lowest
+volatility in 1, large and steady (the 5 calmest of the 100 most traded) in 0. Average result: random basket
+1.70 times the money put in, momentum 1.61, index 1.41, most traded 1.40, large and steady 1.37, lowest
+volatility 1.26. No rule picks better than chance; breadth, not selection, is what paid. Large and steady never
+ended a window below the money put in (worst 1.05), so it is the low-regret list when the user insists on five.
+
 ## 6. What moves the Indian market (context for the daily brief)
 
 | Factor | Usual effect | What to watch |
