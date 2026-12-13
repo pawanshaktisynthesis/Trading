@@ -3,163 +3,211 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Trading Desk</title>
+<meta name="description" content="Your private trading dashboard: orders for the next market open, holdings with stop-losses, and the bot's track record.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&family=Host+Grotesk:wght@400;500&display=swap" rel="stylesheet">
 <style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 1/3, seed password-protected-trading-dashboard-one-a256·10dfc0bd·2026-12-13·r0)
+ * nav: top bar with four tabs kept in the URL hash · signature: the order ticket list for the next open · states: loading, empty, error, full, locked · console: graphite
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, one dark colourway only; chosen for the use scene (checked on a phone in the evening) */
 :root {
-  color-scheme: light;
-  --paper: #edf0f5; --surface: #ffffff; --ink: #111c33; --muted: #5b6680; --rule: #d5dae4;
-  --buy: #0a7d5a; --sell: #c4352b; --warn: #8a5a0b; --warn-bg: #fdf3dc;
-  --series-1: #257de0; --series-2: #f47230;
-  --display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
-  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --dur-micro: 120ms;
+  --container: 1120px; --gutter: 24px; --control: 40px;
+  --color-paper: oklch(17% 0.008 250); --color-paper-2: oklch(21% 0.009 250); --color-paper-3: oklch(13.5% 0.007 250);
+  --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
+  --color-rule: oklch(31% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
+  --color-accent: oklch(82% 0.15 80); --color-accent-ink: oklch(18% 0.04 75); --color-accent-soft: oklch(29% 0.05 80); --color-focus: oklch(82% 0.15 80);
+  --color-ok: oklch(76% 0.15 150); --color-ok-soft: oklch(24.5% 0.03 150); --color-bad: oklch(70% 0.17 25); --color-bad-soft: oklch(24.5% 0.035 25);
+  --font-body: "Host Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-measured: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --radius-panel: 10px; --radius-control: 6px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --paper: #0e1422; --surface: #161e30; --ink: #e8ecf4; --muted: #93a0b8; --rule: #26314a;
-    --buy: #2fbf8f; --sell: #f0716a; --warn: #f0c36a; --warn-bg: #2c2412;
-    --series-1: #338ced; --series-2: #e76624;
-  }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-muted) var(--color-paper); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md);
+  line-height: 1.55; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); }
+::selection { background: color-mix(in oklab, var(--color-accent) 25%, transparent); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2 { margin: 0; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-size: var(--text-xl); } h2 { font-size: var(--text-lg); margin-bottom: var(--space-sm); }
+p { margin: 0; text-wrap: pretty; max-width: 68ch; }
+[hidden] { display: none !important; }
+button, input { font: inherit; }
+.wrap { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.num, td, dd { font-family: var(--font-measured); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+.muted { color: var(--color-muted); } .ok { color: var(--color-ok); } .bad { color: var(--color-bad); }
+.note { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-sm); }
+.state { font-size: var(--text-sm); margin-bottom: var(--space-md); }
+
+/* shell */
+.bar { position: sticky; top: 0; z-index: 10; background: var(--color-paper); border-bottom: 1px solid var(--color-rule); }
+.bar .wrap { display: flex; align-items: center; gap: var(--space-lg); min-height: 56px; }
+.brand { font-weight: 500; white-space: nowrap; }
+.tabs { display: flex; gap: var(--space-2xs); overflow-x: auto; scrollbar-width: none; }
+.tabs a { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-sm); color: var(--color-muted); text-decoration: none;
+  font-size: var(--text-sm); font-weight: 500; border-bottom: 2px solid transparent; white-space: nowrap; transition: color var(--dur-micro) var(--ease-out); }
+.tabs a:hover { color: var(--color-ink); }
+.tabs a[aria-current] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
+main { padding-block: var(--space-lg) var(--space-2xl); }
+section + section, .stack, .stack > * + *, section > div + div { margin-top: var(--space-xl); }
+section > .head + div, .split > div { margin-top: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-xs) var(--space-lg); margin-bottom: var(--space-md); }
+.head p { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* panels: one surface, hairline rules */
+.panel { border: 1px solid var(--color-rule); border-radius: var(--radius-panel); background: var(--color-paper-2); color: var(--color-ink); overflow: hidden; }
+.panel > .pad { padding: var(--space-md); }
+.figures { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; }
+.figures > div { padding: var(--space-sm) var(--space-md); border-left: 1px solid var(--color-rule); }
+.figures > div:first-child { border-left: 0; }
+.figures dt { font-size: var(--text-sm); color: var(--color-muted); font-weight: 500; }
+.figures dd { margin: 0; font-size: var(--text-lg); color: var(--color-ink); }
+.notice { border: 1px solid var(--color-rule-2); border-radius: var(--radius-panel); background: var(--color-accent-soft); color: var(--color-ink);
+  padding: var(--space-sm) var(--space-md); font-size: var(--text-sm); margin-bottom: var(--space-md); }
+.empty { padding: var(--space-lg) var(--space-md); color: var(--color-ink-2); }
+
+/* tables: the default object. Under 44rem each row becomes a labelled block, so nothing scrolls sideways */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: right; font-family: var(--font-body); font-size: var(--text-sm); font-weight: 500; color: var(--color-muted);
+  padding: var(--space-xs) var(--space-md); white-space: nowrap; border-bottom: 1px solid var(--color-rule); }
+td { text-align: right; padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rule); white-space: nowrap; color: var(--color-ink-2); }
+tr:last-child > td { border-bottom: 0; }
+th:first-child, td:first-child { text-align: left; }
+td:first-child { font-family: var(--font-body); font-size: var(--text-md); font-weight: 500; color: var(--color-ink); white-space: normal; }
+td.text { font-family: var(--font-body); white-space: normal; text-align: left; }
+.side { display: inline-block; min-width: 3.2em; margin-right: var(--space-xs); padding: 1px var(--space-xs); border-radius: var(--radius-control);
+  font-size: var(--text-sm); font-weight: 500; text-align: center; }
+.side.buy { background: var(--color-ok-soft); color: var(--color-ok); } .side.sell { background: var(--color-bad-soft); color: var(--color-bad); }
+tr.why > td { text-align: left; white-space: normal; font-family: var(--font-body); font-size: var(--text-sm); color: var(--color-muted);
+  background: var(--color-paper-3); padding-block: var(--space-sm); }
+@media (max-width: 44rem) {
+  :root { --gutter: 16px; }
+  .figures { grid-template-columns: repeat(2, 1fr); }
+  .figures > div:nth-child(odd) { border-left: 0; } .figures > div:nth-child(n+3) { border-top: 1px solid var(--color-rule); }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tbody, tr, td { display: block; }
+  tr { padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rule); }
+  tr:last-child { border-bottom: 0; }
+  tr.why { background: var(--color-paper-3); } tr.why > td { background: none; }
+  td { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-3xs) 0; border: 0; white-space: normal; text-align: right; }
+  td::before { content: attr(data-label); font-family: var(--font-body); color: var(--color-muted); text-align: left; }
+  td:first-child { display: block; padding-bottom: var(--space-2xs); } td:first-child::before, tr.why > td::before { content: none; }
+  td:empty { display: none; }
+  td.text { display: block; text-align: left; } td.text::before { display: block; }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); }
-main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 64px; }
-h1, h2 { font-family: var(--display); margin: 0; letter-spacing: -0.02em; }
-h1 { font-size: clamp(2.4rem, 7vw, 4.2rem); font-weight: 800; line-height: 0.95; }
-h2 { font-size: 1.35rem; font-weight: 500; margin-bottom: 12px; }
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.muted { color: var(--muted); }
-.up { color: var(--buy); } .down { color: var(--sell); }
 
-.top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
-  font-size: 0.875rem; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
-.brand { font-family: var(--display); font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; }
-.regime { display: inline-flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 99px;
-  border: 1px solid currentColor; font-weight: 600; }
-.regime::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+/* rows that are not tables */
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rule); font-size: var(--text-sm); }
+.rows li:last-child { border-bottom: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+@media (max-width: 60rem) { .split { grid-template-columns: minmax(0, 1fr); } }
 
-.hero { padding: 40px 0 8px; }
-.hero p { max-width: 56ch; margin: 14px 0 0; color: var(--muted); }
-.slips { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; margin: 28px 0 8px; }
-/* order slip: torn-off ticket with a perforated top edge */
-.slip { position: relative; background: var(--surface); padding: 26px 20px 18px; border-radius: 0 0 6px 6px;
-  -webkit-mask: radial-gradient(circle 5px at 9px 0, #0000 98%, #000) -9px 0 / 18px 100%;
-  mask: radial-gradient(circle 5px at 9px 0, #0000 98%, #000) -9px 0 / 18px 100%; }
-.slip .stamp { position: absolute; top: 22px; right: 16px; font: 800 0.95rem var(--display); letter-spacing: 0.14em;
-  padding: 3px 9px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(6deg); }
-.slip.buy .stamp { color: var(--buy); } .slip.sell .stamp { color: var(--sell); }
-.slip .sym { font: 800 1.7rem/1.1 var(--display); letter-spacing: -0.02em; padding-right: 76px; overflow-wrap: anywhere; }
-.slip .do { margin: 4px 0 14px; font-weight: 600; }
-.slip dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; font-size: 0.9rem;
-  border-top: 1px dashed var(--rule); padding-top: 12px; }
-.slip dt { color: var(--muted); } .slip dd { margin: 0; text-align: right; font-family: var(--mono); font-weight: 500; }
-.slip .why { margin: 12px 0 0; font-size: 0.82rem; color: var(--muted); }
-.none { background: var(--surface); border-radius: 6px; padding: 22px 20px; font-size: 1.05rem; margin: 28px 0 8px; }
+/* controls */
+.field { display: grid; gap: var(--space-2xs); max-width: 420px; }
+.field label { font-size: var(--text-sm); font-weight: 500; color: var(--color-muted); }
+.field .row { display: flex; gap: var(--space-xs); }
+input { min-width: 0; flex: 1; height: var(--control); padding: 0 var(--space-sm); border-radius: var(--radius-control);
+  border: 1px solid var(--color-rule-2); background: var(--color-paper-3); color: var(--color-ink); font-family: var(--font-measured); }
+input:hover { border-color: var(--color-muted); }
+button { height: var(--control); min-width: 44px; padding: 0 var(--space-md); border-radius: var(--radius-control); border: 1px solid var(--color-accent);
+  background: var(--color-accent); color: var(--color-accent-ink); font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out); }
+button:hover { background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink)); }
+button:active { background: color-mix(in oklab, var(--color-accent) 80%, var(--color-paper)); }
+button:disabled { background: var(--color-paper-3); border-color: var(--color-rule-2); color: var(--color-muted); cursor: progress; }
+[role=alert], [role=status] { font-size: var(--text-sm); min-height: 1.5em; }
+[role=alert] { color: var(--color-bad); } [role=status] { color: var(--color-muted); }
+.lock { max-width: 360px; margin: 16vh auto 0; display: grid; gap: var(--space-md); }
+details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; padding-inline: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); }
+details > summary:hover { color: var(--color-ink); }
 
-.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--rule);
-  border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin: 32px 0; }
-.strip div { background: var(--surface); padding: 14px 16px; }
-.strip span { display: block; font-size: 0.78rem; color: var(--muted); }
-.strip b { font: 600 1.25rem var(--mono); font-variant-numeric: tabular-nums; }
+/* chart */
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); font-size: var(--text-sm); color: var(--color-ink-2); }
+.legend i { display: inline-block; width: 18px; height: 2px; vertical-align: middle; margin-right: var(--space-xs); }
+#chart { position: relative; margin-top: var(--space-xs); }
+#chart svg { display: block; width: 100%; height: 280px; }
+#chart text { font: 11px var(--font-measured); fill: var(--color-muted); }
+#tip { position: absolute; top: 4px; pointer-events: none; background: var(--color-paper-3); border: 1px solid var(--color-rule-2);
+  border-radius: var(--radius-control); padding: var(--space-xs) var(--space-sm); font-size: var(--text-sm); white-space: nowrap; }
 
-section { margin-top: 40px; }
-.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 32px; }
-.cols > * { min-width: 0; }
-@media (max-width: 760px) { .cols { grid-template-columns: 1fr; } td, th { padding: 8px 5px; } }
-.card { background: var(--surface); border-radius: 6px; padding: 16px; }
-.scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-th { text-align: right; font-weight: 500; color: var(--muted); font-size: 0.78rem; padding: 6px 10px; white-space: nowrap; }
-td { text-align: right; padding: 9px 10px; border-top: 1px solid var(--rule); font-family: var(--mono);
-  font-variant-numeric: tabular-nums; white-space: nowrap; }
-th:first-child, td:first-child { text-align: left; padding-left: 0; }
-td:first-child { font-family: var(--body); font-weight: 600; white-space: normal; }
-.note { font-size: 0.82rem; color: var(--muted); margin: 10px 0 0; }
-ul.plain { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
-ul.plain li { padding: 9px 0; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; gap: 12px; }
-ul.plain li:first-child { border-top: 0; }
-.alert { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 12px 16px; margin-top: 20px; font-size: 0.9rem; }
-
-.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.82rem; margin-bottom: 6px; }
-.legend i { display: inline-block; width: 18px; height: 2px; vertical-align: middle; margin-right: 6px; }
-#chart { position: relative; }
-#chart svg { display: block; width: 100%; height: 300px; outline-offset: 4px; }
-#chart text { font: 11px var(--mono); fill: var(--muted); }
-#tip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--rule);
-  border-radius: 6px; padding: 8px 10px; font-size: 0.8rem; white-space: nowrap; display: none; }
-#tip b { font-family: var(--mono); }
-#tip i { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
-details { margin-top: 10px; font-size: 0.85rem; } summary { cursor: pointer; color: var(--muted); }
-footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 0.82rem; color: var(--muted); }
-footer p { max-width: 78ch; }
-.lock { max-width: 360px; margin: 18vh auto 0; }
-.lock h1 { font-size: 2.4rem; margin-bottom: 20px; }
-.lock label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; }
-.lock input, .lock button { font: inherit; width: 100%; padding: 11px 12px; border-radius: 6px; border: 1px solid var(--rule); }
-.lock input { background: var(--surface); color: var(--ink); }
-.lock button { margin-top: 12px; background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; cursor: pointer; }
-.budget { max-width: 420px; margin-top: 16px; }
-.budget label { display: block; font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; }
-.budget div { display: flex; gap: 8px; }
-.budget input, .budget button { font: inherit; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--rule); }
-.budget input { flex: 1; min-width: 0; background: var(--surface); color: var(--ink); font-family: var(--mono); }
-.budget button { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; cursor: pointer; white-space: nowrap; }
-.lock [role=alert] { color: var(--sell); font-size: 0.875rem; min-height: 1.5em; margin: 10px 0 0; }
-:focus-visible { outline: 2px solid var(--series-1); }
+/* loading: the shape of what is coming */
+.skeleton > div { height: 44px; border-bottom: 1px solid var(--color-rule); background: var(--color-paper-2); }
+.skeleton > div:last-child { border-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; } }
 </style>
 </head>
 <body>
-<main id="app"></main>
+<header class="bar"><div class="wrap"><span class="brand">Trading Desk</span><nav class="tabs" id="tabs" aria-label="Sections" hidden></nav></div></header>
+<main class="wrap" id="app">
+  <div class="panel skeleton" aria-busy="true" aria-label="Loading your dashboard"><div></div><div></div><div></div><div></div></div>
+  <noscript><p class="note">This dashboard needs JavaScript to load your portfolio.</p></noscript>
+</main>
 <script>
 let D = null;
+const TABS = [["today", "Today"], ["holdings", "Holdings"], ["record", "Record"], ["settings", "Settings"]];
 const inr = (n, d = 0) => "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: d, maximumFractionDigits: d });
-const pct = (x, d = 1) => (x >= 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const signed = n => (n >= 0 ? "+" : "−") + inr(Math.abs(n));
+const pct = (x, d = 1) => (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(d) + "%";
 const day = s => new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 // tiny DOM builder: everything goes in as text nodes, never as HTML
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
-  for (const k of kids.flat()) if (k != null) el.append(k);
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k);
   return el;
 }
 const svg = (tag, attrs) => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v); return el; };
-const table = (heads, rows) => h("div", { class: "scroll" }, h("table", null,
+// a cell is text, a node, or {v, cls}; every cell carries its column name so narrow screens can label it
+const cell = (c, label) => { const o = c && c.v !== undefined ? c : { v: c }; return h("td", { "data-label": label, ...(o.cls ? { class: o.cls } : {}) }, o.v); };
+const table = (heads, rows, extra = () => null) => h("table", null,
   h("thead", null, h("tr", null, heads.map(t => h("th", { scope: "col" }, t)))),
-  h("tbody", null, rows.map(r => h("tr", null, r.map(c => c instanceof Node ? c : h("td", null, c)))))));
-const pnlCell = v => h("td", { class: v >= 0 ? "up" : "down" }, (v >= 0 ? "+" : "−") + inr(Math.abs(v)));
+  h("tbody", null, rows.flatMap((r, i) => [h("tr", null, r.map((c, j) => cell(c, heads[j]))), extra(i)])));
+const money = v => ({ v: signed(v), cls: v >= 0 ? "ok" : "bad" });
+const panel = (...kids) => h("div", { class: "panel" }, kids);
+const empty = text => h("p", { class: "empty" }, text);
 
-function slip(o) {
-  if (o.side === "SELL") return h("article", { class: "slip sell" }, h("span", { class: "stamp" }, "SELL"),
-    h("div", { class: "sym" }, o.symbol), h("p", { class: "do" }, `Sell all ${o.qty} shares at the open`),
-    h("dl", null, h("dt", null, "Last close"), h("dd", null, inr(o.ref, 2)),
-      h("dt", null, "Then"), h("dd", null, "cancel its GTT")),
-    h("p", { class: "why" }, "Why: " + o.reason + "."));
-  const amount = o.qty * o.ref, risk = o.qty * (o.ref - o.stop);
-  return h("article", { class: "slip buy" }, h("span", { class: "stamp" }, "BUY"),
-    h("div", { class: "sym" }, o.symbol), h("p", { class: "do" }, `Buy ${o.qty} share${o.qty > 1 ? "s" : ""} at the open`),
-    h("dl", null,
-      h("dt", null, "Price near"), h("dd", null, inr(o.ref, 2)),
-      h("dt", null, "Amount"), h("dd", null, "≈ " + inr(amount)),
-      h("dt", null, "Stop-loss (set a GTT)"), h("dd", null, inr(o.stop, 2)),
-      h("dt", null, "Loss if stopped"), h("dd", null, "≈ " + inr(risk)),
-      h("dt", null, "Skip if it opens above"), h("dd", null, inr(o.ref * (1 + D.max_gap_pct / 100), 2))),
-    h("p", { class: "why" }, "Why: " + o.reason + "."));
+// what trades under these rules did before, scaled to the money this order risks
+function forecast(o) {
+  const f = D.backtest.outcomes, held = D.positions.find(p => p.symbol === o.symbol);
+  if (o.side === "SELL") return held ? `Selling near the last close would ${held.last >= held.entry ? "bank about" : "lose about"} ${inr(Math.abs((o.ref - held.entry) * o.qty))} on what you paid, before charges.` : "";
+  if (!f) return "";
+  const risk = o.qty * (o.ref - o.stop);
+  return `What usually happens: of ${f.n} past trades under these rules, ${Math.round(f.win_rate * 100)} in 100 made money. ` +
+    `A typical winner made about ${inr(f.avg_win * risk)} at this size and a typical loser lost about ${inr(-f.avg_loss * risk)}. ` +
+    `8 in 10 ended between ${signed(f.p10 * risk)} and ${signed(f.p90 * risk)}, usually within ${Math.round(f.median_days)} days. This is a base rate, not a promise for this stock.`;
+}
+function orders() {
+  if (!D.orders.length) return empty(D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
+    : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.");
+  const f = D.backtest.outcomes;
+  return table(["Order", "Qty", "Price near", "Amount", "Stop-loss", "Loss if stopped", "Skip if it opens above", "8 in 10 ended between"], D.orders.map(o => {
+    const buy = o.side === "BUY", risk = buy ? o.qty * (o.ref - o.stop) : 0;
+    return [{ v: h("span", null, h("span", { class: "side " + (buy ? "buy" : "sell") }, buy ? "Buy" : "Sell"), o.symbol) }, o.qty, inr(o.ref, 2), inr(o.qty * o.ref),
+      buy ? inr(o.stop, 2) : "cancel its GTT", buy ? inr(risk) : "", buy ? inr(o.ref * (1 + D.max_gap_pct / 100), 2) : "",
+      buy && f ? `${signed(f.p10 * risk)} to ${signed(f.p90 * risk)}` : ""];
+  }), i => h("tr", { class: "why" }, h("td", { colspan: 8 }, `${D.orders[i].reason}. ${forecast(D.orders[i])}`)));
 }
 
 function chart(box, curve) {
-  const tip = h("div", { id: "tip", role: "status" });
+  const tip = h("div", { id: "tip", role: "status", hidden: "" });
   const draw = () => {
-    const W = box.clientWidth, H = 300, m = { t: 12, r: 96, b: 24, l: 40 };
+    const W = box.clientWidth || 600, H = 280, m = { t: 12, r: 104, b: 24, l: 40 };
     const max = Math.max(...curve.map(r => Math.max(r[1], r[2]))), top = Math.ceil(max / 100) * 100;
     const x = i => m.l + i / (curve.length - 1) * (W - m.l - m.r), y = v => H - m.b - v / top * (H - m.t - m.b);
     const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img",
-      "aria-label": "Growth of ₹100: strategy versus Nifty 50. Arrow keys move the readout." });
+      "aria-label": "Growth of ₹100: the bot's rules against Nifty 50. Arrow keys move the readout." });
     for (let v = 0; v <= top; v += top / 4) {
-      s.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--rule)" }));
+      s.append(svg("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: "var(--color-rule)" }));
       const t = svg("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }); t.textContent = v; s.append(t);
     }
     let lastYear = "", lastX = -99;
@@ -168,22 +216,20 @@ function chart(box, curve) {
         t.textContent = yr; s.append(t); lastX = x(i); } lastYear = yr; });
     const end = curve[curve.length - 1]; let ys = [y(end[1]), y(end[2])];
     if (Math.abs(ys[0] - ys[1]) < 14) ys = ys[0] < ys[1] ? [ys[0] - 7, ys[1] + 7] : [ys[0] + 7, ys[1] - 7];
-    [[1, "Strategy", "var(--series-1)"], [2, "Nifty 50", "var(--series-2)"]].forEach(([k, name, color], j) => {
+    [[2, "Nifty 50", "var(--color-muted)"], [1, "Bot", "var(--color-accent)"]].forEach(([k, name, color]) => {
       s.append(svg("path", { d: curve.map((r, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(r[k]).toFixed(1)).join(""),
         fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round" }));
-      const t = svg("text", { x: W - m.r + 8, y: ys[j] + 4, style: "fill: var(--ink)" });
+      const t = svg("text", { x: W - m.r + 8, y: ys[k - 1] + 4, style: "fill: var(--color-ink-2)" });
       t.textContent = `${name} ${Math.round(end[k])}`; s.append(t);
     });
-    const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--muted)", "stroke-dasharray": "3 3", visibility: "hidden" });
+    const cross = svg("line", { y1: m.t, y2: H - m.b, stroke: "var(--color-rule-2)", visibility: "hidden" });
     s.append(cross);
     let at = curve.length - 1;
     const show = i => { at = Math.max(0, Math.min(curve.length - 1, i)); const r = curve[at];
       cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at)); cross.setAttribute("visibility", "visible");
-      tip.replaceChildren(h("div", { class: "muted" }, day(r[0])),
-        h("div", null, h("i", { style: "background:var(--series-1)" }), h("b", null, r[1]), " Strategy"),
-        h("div", null, h("i", { style: "background:var(--series-2)" }), h("b", null, r[2]), " Nifty 50"));
-      tip.style.display = "block"; tip.style.left = Math.min(x(at) + 12, W - 170) + "px"; };
-    const hide = () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+      tip.replaceChildren(h("div", { class: "muted" }, day(r[0])), h("div", { class: "num" }, `Bot ${r[1]}`), h("div", { class: "num muted" }, `Nifty 50 ${r[2]}`));
+      tip.hidden = false; tip.style.left = Math.min(x(at) + 12, W - 150) + "px"; };
+    const hide = () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; };
     s.addEventListener("pointermove", e => { const b = s.getBoundingClientRect();
       show(Math.round((e.clientX - b.left - m.l) / (W - m.l - m.r) * (curve.length - 1))); });
     s.addEventListener("pointerleave", hide); s.addEventListener("blur", hide);
@@ -193,128 +239,159 @@ function chart(box, curve) {
   draw(); addEventListener("resize", draw);
 }
 
-function render() {
-  const app = document.getElementById("app"), bt = D.backtest;
-  app.replaceChildren();
+function today() {
   const invested = D.positions.reduce((a, p) => a + p.qty * p.last, 0);
-  const held = new Set(D.orders.map(o => o.symbol));
-  app.append(...[
-    h("header", { class: "top" }, h("span", { class: "brand" }, "Trading Desk · NSE"),
-      h("span", { class: "regime " + (D.risk_on ? "up" : "down") },
-        D.risk_on ? "Market in uptrend: new buys allowed" : "Market in downtrend: no new buys"),
-      h("span", { class: "muted num" }, `Nifty ${D.nifty.toLocaleString("en-IN")} vs 200-day avg ${D.nifty_200dma.toLocaleString("en-IN")}`)),
-    h("div", { class: "hero" }, h("h1", null, "Next market open"),
-      h("p", null, `Orders to place at 9:15 am on the next trading day, worked out from the close of ${day(D.date)} for a budget of ${inr(D.budget)}.`),
-      D.orders.length ? h("div", { class: "slips" }, D.orders.map(slip))
-        : h("div", { class: "none" }, D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
-          : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.")),
-    D.cash < 0 ? h("div", { class: "alert" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
-    D.budget < 25000 ? h("div", { class: "alert" }, D.budget < 10000 ? `${inr(D.budget)} is too small for this strategy. In testing, ₹5,000 lost almost all of it and ₹10,000 made about 2% a year: the ₹16 demat charge per sale and whole-share sizing eat the returns.`
-      : `With ${inr(D.budget)}, the ₹16 demat charge on every sale and whole-share sizing eat part of the edge. In testing, ₹25,000 made about 13% a year and ₹10,000 about 2%.`) : null,
-    h("div", { class: "strip" },
-      h("div", null, h("span", null, "Portfolio value"), h("b", null, inr(D.equity))),
-      h("div", null, h("span", null, "Cash"), h("b", null, inr(D.cash))),
-      h("div", null, h("span", null, "In stocks"), h("b", null, inr(invested))),
-      h("div", null, h("span", null, "Since start"), h("b", { class: D.equity >= D.budget ? "up" : "down" }, pct(D.equity / D.budget - 1)))),
-    h("section", { class: "cols" },
-      h("div", null, h("h2", null, "Holdings"),
-        D.positions.length ? h("div", { class: "card" }, table(["Stock", "Qty", "Stop-loss", "Last", "P&L", "Bought at", "Since"],
-          D.positions.map(p => [p.symbol + (held.has(p.symbol) ? " (selling)" : ""), p.qty, inr(p.stop, 2), inr(p.last, 2),
-            pnlCell((p.last - p.entry) * p.qty), inr(p.entry, 2), day(p.entry_date)])),
-          h("p", { class: "note" }, "Keep a GTT sell order at each stop-loss. Stops only move up; when one changes, update the GTT."))
-        : h("div", { class: "card muted" }, "Nothing held yet. The first buys show up as order slips above.")),
-      h("div", null, h("h2", null, "Next in line"),
-        h("div", { class: "card" }, D.watchlist.length ? h("ul", { class: "plain" }, D.watchlist.map(w =>
-          h("li", null, h("span", null, h("b", null, w.symbol), " ", h("span", { class: "muted num" }, inr(w.close, 2))),
-            h("span", { class: "num up" }, pct(w.mom, 0))))) : h("span", { class: "muted" }, "No stock is in an uptrend right now."),
-          h("p", { class: "note" }, "Strongest uptrends by 6-month gain. Bought when a slot frees up and the price fits the budget.")))),
-    D.broker ? h("section", null, h("h2", null, "Your Upstox account"),
-      h("div", { class: "card" },
-        D.broker.cash < D.cash - 1 ? h("div", { class: "alert", style: "margin: 0 0 14px" },
-          `Upstox shows ${inr(D.broker.cash)} available, but the bot is planning with ${inr(D.cash)} of cash. Add funds in Upstox or lower the budget in Settings before placing orders.`) : null,
-        table(["Stock", "Qty", "Avg price", "Last", "Value", "Bot"], D.broker.holdings.map(x =>
-          [x.symbol, x.qty, inr(x.avg_price, 2), inr(x.last_price, 2), inr(x.qty * x.last_price), x.managed ? "manages it" : "ignores it"])),
-        h("p", { class: "note" }, `Read from Upstox on ${D.broker.as_of}. Available funds: ${inr(D.broker.cash)}. ` +
-          "The bot only manages stocks on its own list; it has no view on the others. Ask Claude to sync again after you trade."))) : null,
-    h("section", null, h("h2", null, "Would this have worked?"),
-      h("div", { class: "card" },
-        h("div", { class: "legend" }, h("span", null, h("i", { style: "background:var(--series-1)" }), "Strategy"),
-          h("span", null, h("i", { style: "background:var(--series-2)" }), "Nifty 50 (buy and hold)"),
-          h("span", { class: "muted" }, "₹100 invested in " + bt.from.slice(0, 4))),
-        h("div", { id: "chart" }),
-        table(["", "Strategy", "Nifty 50"], [
-          ["Yearly return", pct(bt.cagr), pct(bt.nifty_cagr)],
-          ["Worst fall from a peak", pct(bt.max_dd), pct(bt.nifty_dd)],
-          [`${inr(bt.start)} became`, inr(bt.final), inr(bt.start * bt.curve[bt.curve.length - 1][2] / 100)]]),
-        h("p", { class: "note" }, `${bt.trades} trades from ${day(bt.from)} to ${day(bt.to)}, costs included. ${Math.round(bt.win_rate * 100)}% were winners; ` +
-          `the average winner made ${inr(bt.avg_win)} and the average loser lost ${inr(-bt.avg_loss)}. Expect to lose on most trades and to sit through falls of a quarter of the account. ` +
-          `Tested only on stocks that are large today, which flatters the result; real returns will be lower.`),
-        h("details", null, h("summary", null, "Year-end values as a table"),
-          table(["Year end", "Strategy", "Nifty 50"], bt.curve.filter((r, i, a) => i === a.length - 1 || a[i + 1][0].slice(0, 4) !== r[0].slice(0, 4))
-            .map(r => [r[0].slice(0, 4), r[1], r[2]]))))),
-    h("section", { class: "cols" },
-      h("div", null, h("h2", null, "Closed trades"),
-        h("div", { class: "card" }, D.trades.length ? table(["Stock", "Qty", "In", "Out", "P&L", "Why sold"],
-          D.trades.map(t => [t.symbol, t.qty, inr(t.entry, 2), inr(t.exit, 2), pnlCell(t.pnl), t.reason]))
-          : h("span", { class: "muted" }, "No trades closed yet."))),
+  return h("section", { id: "today" },
+    h("div", { class: "head" }, h("h1", null, "Orders for the next market open"),
+      h("p", null, `From the close of ${day(D.date)}, for a budget of ${inr(D.budget)}`)),
+    h("p", { class: "state " + (D.risk_on ? "ok" : "bad") },
+      D.risk_on ? `Market in an uptrend: Nifty ${D.nifty.toLocaleString("en-IN")} is above its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. New buys are allowed.`
+        : `Market in a downtrend: Nifty ${D.nifty.toLocaleString("en-IN")} is below its 200-day average of ${D.nifty_200dma.toLocaleString("en-IN")}. No new buys.`),
+    h("p", { class: "notice" }, "Do not place these orders yet. A stricter test (the real Nifty 500 as it stood on each date, with Upstox charges) showed these rules lose money. Revised rules are being tested."),
+    D.broker && D.broker.cash < D.cash - 1 ? h("p", { class: "notice" }, `Upstox shows ${inr(D.broker.cash)} available, but these orders assume ${inr(D.cash)} of cash. Add funds in Upstox or lower the budget in Settings before placing anything.`) : null,
+    D.cash < 0 ? h("p", { class: "notice" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
+    D.budget < 25000 ? h("p", { class: "notice" }, `${inr(D.budget)} is small for this strategy: Upstox takes about ₹70 in fixed charges on every round trip, so the bot holds very few stocks and results swing on luck.`) : null,
+    panel(orders()),
+    h("div", { class: "stack" },
+      panel(h("dl", { class: "figures" },
+        h("div", null, h("dt", null, "Portfolio value"), h("dd", null, inr(D.equity))),
+        h("div", null, h("dt", null, "Cash"), h("dd", null, inr(D.cash))),
+        h("div", null, h("dt", null, "In stocks"), h("dd", null, inr(invested))),
+        h("div", null, h("dt", null, "Since start"), h("dd", { class: D.equity >= D.budget ? "ok" : "bad" }, pct(D.equity / D.budget - 1))))),
       h("div", null, h("h2", null, "Recent activity"),
-        h("div", { class: "card" }, D.events.length ? h("ul", { class: "plain" }, D.events.map(e =>
-          h("li", null, h("span", null, h("b", null, e.symbol), " ", e.text), h("span", { class: "muted num" }, e.date.slice(5)))))
-          : h("span", { class: "muted" }, "Nothing has happened yet.")))),
-    h("section", { id: "settings" }, h("h2", null, "Settings"), h("div", { class: "card" }, budgetForm(),
-      h("p", { class: "note" }, "Raising the budget is treated as a deposit and gets invested as slots free up. Lowering it is a withdrawal."),
-      D.protected ? null : h("p", { class: "note" }, "No password is set yet: anyone with this link can open the dashboard and change the budget."))),
-    h("footer", null,
-      h("p", null, `Updated ${D.generated}. Scans ${D.universe} large NSE stocks after each close. ` +
-        (D.failed.length ? `No data today for: ${D.failed.join(", ")}. ` : "") +
-        "It buys the strongest stocks in an uptrend, risks a fixed slice of the account on each, and sells on a trailing stop-loss or a close below the 50-day average."),
-      h("p", null, "The portfolio shown is a model that assumes every order was filled at the open. This is a rule-based tool for your own decisions, not investment advice from a SEBI-registered adviser. It places no orders. You can lose money."))].filter(Boolean));
-  chart(document.getElementById("chart"), bt.curve);
+        panel(D.events.length ? h("ul", { class: "rows" }, D.events.map(e => h("li", null, h("span", null, `${e.symbol}: ${e.text}`), h("span", { class: "num muted" }, day(e.date)))))
+          : empty("Nothing has happened yet. Fills and stop-outs will be listed here.")))));
 }
+function holdings() {
+  const selling = new Set(D.orders.filter(o => o.side === "SELL").map(o => o.symbol));
+  return h("section", { id: "holdings" },
+    h("div", { class: "head" }, h("h1", null, "Holdings"), h("p", null, `${D.positions.length} of ${D.slots || "–"} slots in use`)),
+    h("div", { class: "split" },
+      h("div", null, panel(D.positions.length ? table(["Stock", "Qty", "Stop-loss", "Last", "P&L now", "P&L at stop", "Bought at", "Since"],
+        D.positions.map(p => [p.symbol + (selling.has(p.symbol) ? " (selling)" : ""), p.qty, inr(p.stop, 2), inr(p.last, 2),
+          money((p.last - p.entry) * p.qty), money((p.stop - p.entry) * p.qty), inr(p.entry, 2), day(p.entry_date)]))
+        : empty("Nothing held yet. The first buys appear under Today.")),
+        h("p", { class: "note" }, "Keep a GTT sell order at each stop-loss. Stops only move up; when one changes, update the GTT. \"P&L at stop\" is what you keep or lose if the price falls to it.")),
+      h("div", null, h("h2", null, "Next in line"),
+        panel(D.watchlist.length ? h("ul", { class: "rows" }, D.watchlist.map(w => h("li", null, h("span", null, w.symbol),
+          h("span", { class: "num muted" }, inr(w.close, 2)))))
+          : empty("No stock qualifies right now.")),
+        h("p", { class: "note" }, "Bought when a slot frees up, strongest first."))),
+    D.broker ? h("div", null, h("h2", null, "Your Upstox account"),
+      panel(D.broker.holdings.length ? table(["Stock", "Qty", "Avg price", "Last", "Value", "Bot"], D.broker.holdings.map(x =>
+        [x.symbol, x.qty, inr(x.avg_price, 2), inr(x.last_price, 2), inr(x.qty * x.last_price), x.managed ? "manages it" : "ignores it"]))
+        : empty("Upstox shows no holdings.")),
+      h("p", { class: "note" }, `Read from Upstox on ${D.broker.as_of}. Available funds: ${inr(D.broker.cash)}. The bot only manages stocks on its own list. Ask Claude to sync again after you trade.`)) : null);
+}
+function record() {
+  const bt = D.backtest, f = bt.outcomes;
+  return h("section", { id: "record" },
+    h("div", { class: "head" }, h("h1", null, "Would these rules have worked?"), h("p", null, `${day(bt.from)} to ${day(bt.to)}, starting with ${inr(bt.start)}, charges included`)),
+    panel(h("div", { class: "pad" },
+      h("div", { class: "legend" }, h("span", null, h("i", { style: "background: var(--color-accent)" }), "Bot"),
+        h("span", null, h("i", { style: "background: var(--color-muted)" }), "Nifty 50, buy and hold"), h("span", { class: "muted" }, "₹100 at the start")),
+      h("div", { id: "chart" })),
+      table(["", "Bot", "Nifty 50"], [
+        ["Yearly return", pct(bt.cagr), pct(bt.nifty_cagr)],
+        ["Worst fall from a peak", pct(bt.max_dd), pct(bt.nifty_dd)],
+        [`${inr(bt.start)} became`, inr(bt.final), inr(bt.start * bt.curve[bt.curve.length - 1][2] / 100)]]),
+      h("details", null, h("summary", null, "Year-end values as a table"),
+        table(["Year end", "Bot", "Nifty 50"], bt.curve.filter((r, i, a) => i === a.length - 1 || a[i + 1][0].slice(0, 4) !== r[0].slice(0, 4))
+          .map(r => [r[0].slice(0, 4), r[1], r[2]])))),
+    h("div", null, h("h2", null, "What to expect while following it"),
+      panel(table(["", "In the test"], [
+        ["Trades", bt.trades], ["Trades that made money", Math.round(bt.win_rate * 100) + " in 100"],
+        ["Average winner", inr(bt.avg_win)], ["Average loser", inr(-bt.avg_loss)],
+        bt.losing_streak !== undefined ? ["Longest run of losing trades", bt.losing_streak] : null,
+        bt.months_underwater !== undefined ? ["Longest wait for a new high", bt.months_underwater + " months"] : null,
+        bt.fees !== undefined ? ["Charges paid", inr(bt.fees)] : null,
+        bt.top10_profit_share != null ? ["Profit that came from the 10 best stocks", Math.round(bt.top10_profit_share * 100) + "%"] : null,
+        f ? ["Result per ₹1,000 risked, 8 in 10 trades", `${signed(f.p10 * 1000)} to ${signed(f.p90 * 1000)}`] : null].filter(Boolean))),
+      h("p", { class: "note bad" }, "This test overstates the result. It uses a hand-picked list of stocks that are large today, and it under-counts Upstox charges. Re-run on the real Nifty 500 as it stood on each date, with full charges, the same rules lost about 4% a year.")),
+    h("div", null, h("h2", null, "Closed trades"),
+      panel(D.trades.length ? table(["Stock", "Qty", "In", "Out", "P&L", "Why sold"],
+        D.trades.map(t => [t.symbol, t.qty, inr(t.entry, 2), inr(t.exit, 2), money(t.pnl), { v: t.reason, cls: "text" }]))
+        : empty("No trades closed yet."))));
+}
+function settings() {
+  return h("section", { id: "settings" },
+    h("div", { class: "head" }, h("h1", null, "Settings")),
+    panel(h("div", { class: "pad" }, budgetForm(),
+      h("p", { class: "note" }, "Raising the budget is treated as a deposit and is invested as slots free up. Lowering it is a withdrawal."),
+      D.protected ? null : h("p", { class: "note bad" }, "No password is set: anyone with this link can open the dashboard and change the budget."))),
+    h("div", null, h("h2", null, "How the bot decides"),
+      panel(h("ul", { class: "rows" }, [
+        ["Which stocks", `${D.universe} large NSE stocks from a fixed list.`],
+        ["When it buys", "Price above its 50-day average, which is above its 200-day average, strongest 6-month gain first."],
+        ["How much", "A fixed slice of the account at risk per trade, in at most six stocks."],
+        ["When it sells", "A trailing stop-loss, or a close below the 50-day average."],
+        ["When it waits", "No new buys while Nifty is below its 200-day average."]]
+        .map(([k, v]) => h("li", null, h("span", { class: "muted", style: "flex: 0 0 8em" }, k), h("span", { style: "flex: 1" }, v))))),
+      h("p", { class: "note" }, `Updated ${D.generated}.${D.failed.length ? ` No prices today for ${D.failed.length} stocks.` : ""} The portfolio is a model that assumes every order was filled at the open. This is a rule-based tool for your own decisions, not investment advice from a SEBI-registered adviser. It places no orders. You can lose money.`)));
+}
+
+function render() {
+  const app = document.getElementById("app"), tabs = document.getElementById("tabs");
+  app.replaceChildren(today(), holdings(), record(), settings());
+  tabs.replaceChildren(...TABS.map(([id, name]) => h("a", { href: "#" + id }, name)));
+  tabs.hidden = false;
+  route();
+}
+function route() {
+  const now = TABS.some(([id]) => "#" + id === location.hash) ? location.hash.slice(1) : "today";
+  for (const [id] of TABS) { const s = document.getElementById(id); if (s) s.hidden = id !== now; }
+  for (const a of document.querySelectorAll("#tabs a")) a.getAttribute("href") === "#" + now ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  if (now === "record" && D && !D.setup) chart(document.getElementById("chart"), D.backtest.curve);
+}
+addEventListener("hashchange", route);
+
 async function api(path, body) {
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
   const data = await r.json().catch(() => ({ error: "The server did not answer properly. Try again." }));
   return { ok: r.ok, status: r.status, data };
 }
 function show() {
-  const app = document.getElementById("app");
   if (!D.setup) return render();
-  app.replaceChildren(h("div", { class: "hero" }, h("h1", null, "Set your budget"),
-    h("p", null, "Tell the bot how much money it is working with. It sizes every order to this amount, and you can change it in Settings whenever you add or withdraw money."),
+  document.getElementById("tabs").hidden = true;
+  document.getElementById("app").replaceChildren(h("section", { class: "lock" }, h("h1", null, "Set your budget"),
+    h("p", { class: "muted" }, "Tell the bot how much money it is working with. It sizes every order to this amount, and you can change it in Settings whenever you add or withdraw money."),
     budgetForm()));
 }
 function budgetForm() {
   const input = h("input", { id: "budget", type: "number", inputmode: "numeric", min: 1000, step: 1, required: "", placeholder: "Amount in ₹" });
   if (D.budget) input.value = D.budget;
-  const button = h("button", null, "Save budget"), status = h("p", { class: "note", role: "status" });
-  const form = h("form", { class: "budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", null, input, button), status);
+  const button = h("button", null, "Save budget"), status = h("p", { role: "status" });
+  const form = h("form", { class: "field budget" }, h("label", { for: "budget" }, "Budget for this bot (₹)"), h("div", { class: "row" }, input, button), status);
   form.addEventListener("submit", async e => {
-    e.preventDefault(); button.disabled = true;
-    status.textContent = "Saving and re-checking about 190 stocks. This takes up to a minute.";
+    e.preventDefault(); button.disabled = true; button.textContent = "Saving";
+    status.textContent = "Re-checking every stock on the list. This takes up to a minute.";
     const r = await api("/api/budget", { budget: Number(input.value) }).catch(() => ({ data: { error: "Could not reach the server. Check your connection and try again." } }));
     if (r.status === 401) return start();
-    if (!r.ok) { status.textContent = r.data.error || "That did not work. Try again."; button.disabled = false; return; }
-    D = r.data; show(); scrollTo(0, 0);
+    if (!r.ok) { status.textContent = r.data.error || "That did not work. Try again."; button.disabled = false; button.textContent = "Save budget"; return; }
+    D = r.data; location.hash = "#today"; show(); scrollTo(0, 0);
   });
   return form;
 }
 function login() {
   const input = h("input", { id: "pw", type: "password", autocomplete: "current-password", required: "" });
   const error = h("p", { role: "alert" }), button = h("button", null, "Unlock");
-  const form = h("form", { class: "lock" }, h("h1", null, "Trading Desk"), h("label", { for: "pw" }, "Password"), input, button, error);
+  const form = h("form", { class: "lock" }, h("h1", null, "Unlock your dashboard"),
+    h("div", { class: "field" }, h("label", { for: "pw" }, "Password"), h("div", { class: "row" }, input, button)), error);
   form.addEventListener("submit", async e => {
     e.preventDefault(); button.disabled = true; error.textContent = "";
     const r = await api("/api/login", { password: input.value }).catch(() => ({ data: { error: "Could not reach the server. Try again." } }));
     if (r.ok) return start();
     error.textContent = r.data.error; button.disabled = false; input.select();
   });
+  document.getElementById("tabs").hidden = true;
   document.getElementById("app").replaceChildren(form); input.focus();
 }
 async function start() {
   const r = await api("/api/state").catch(() => null);
-  if (!r) return document.getElementById("app").replaceChildren(h("p", { class: "none" }, "Could not reach the server. Check your connection and reload."));
+  const fail = text => document.getElementById("app").replaceChildren(panel(empty(text)));
+  if (!r) return fail("Could not reach the server. Check your connection and reload.");
   if (r.status === 401) return login();
-  if (!r.ok) return document.getElementById("app").replaceChildren(h("p", { class: "none" }, r.data.error || "Something went wrong. Reload to try again."));
+  if (!r.ok) return fail(r.data.error || "Something went wrong. Reload to try again.");
   D = r.data; show();
 }
 start();
