@@ -36,7 +36,10 @@ Read this before trusting those numbers:
   9% to 22% and beat Nifty in 8. With charges doubled it made 13.3%.
 - **What failed.** The first version of this bot (hand-picked stock list, trailing stop-loss) showed 15% a year and
   lost 4% a year on this honest test. The rules above come from published momentum research, not from tuning,
-  but about 20 variants have now been run on this data, so treat the figures as optimistic.
+  but about 30 variants have now been run on this data, so treat the figures as optimistic.
+- **Also tried and rejected.** A market-breadth gate (no new buys when under 40% of the universe is above its
+  200-day average) trimmed the worst fall by only 2 to 4 points, and the 50% and 60% versions made the worst
+  year worse, so it failed the pass mark set before the test. The deep falls come from stocks already held.
 - **The lazy alternative.** A Nifty 200 Momentum 30 index fund follows a similar idea with no effort and no
   short-term tax on its internal trades.
 
