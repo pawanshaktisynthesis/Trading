@@ -57,8 +57,9 @@ def test_password_gate(client, monkeypatch):
 
 def test_repeated_wrong_passwords_lock_the_login(client, monkeypatch):
     monkeypatch.setattr(web, "PASSWORD", "open sesame")
-    for _ in range(5):
-        assert client.post("/api/login", json={"password": "guess"}).status_code == 401
+    said = [client.post("/api/login", json={"password": "guess"}).json["error"] for _ in range(5)]
+    assert said[0] == "Wrong password. 4 more tries before a 15-minute lock."
+    assert said[3] == "Wrong password. 1 more try before a 15-minute lock." and said[4] == "Wrong password. Locked for 15 minutes."
     assert client.post("/api/login", json={"password": "open sesame"}).status_code == 429
 
 
@@ -86,7 +87,7 @@ def test_upstox_snapshot_needs_the_secret_and_corrects_the_portfolio(client, mon
     monkeypatch.setenv("CRON_SECRET", "s3cret-value-1234")
     auth = {"Authorization": "Bearer s3cret-value-1234"}
     assert client.post("/api/broker", json={"cash": "x"}, headers=auth).status_code == 400
-    assert client.post("/api/broker", json=snap, headers=auth).json == {"ok": True, "synced": False, "positions": None}
+    assert client.post("/api/broker", json=snap, headers=auth).json == {"ok": True, "synced": False, "positions": None, "previous_sync": None}
 
     client.post("/api/budget", json={"budget": 40000})   # budget set after the snapshot: shown, not adopted
     assert client.get("/api/state").json["positions"] == []

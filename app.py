@@ -85,7 +85,9 @@ def login():
     if not hmac.compare_digest(given.encode(), PASSWORD.encode()):
         fails = guard["fails"] + 1
         save(key, {"fails": fails % 5, "until": time.time() + 900 if fails >= 5 else 0})
-        return jsonify(error="Wrong password."), 401
+        left = 5 - fails
+        return jsonify(error="Wrong password. " + (f"{left} more {'try' if left == 1 else 'tries'} before a 15-minute lock."
+                                                   if left > 0 else "Locked for 15 minutes.")), 401
     if guard["fails"]:
         save(key, {"fails": 0, "until": 0})
     expiry = int(time.time()) + SESSION_DAYS * 86400
@@ -150,9 +152,11 @@ def broker():
         assert all(h["qty"] > 0 and h["avg_price"] > 0 for h in snapshot["holdings"])
     except (KeyError, TypeError, ValueError, AssertionError):
         return jsonify(error="Expected as_of, cash and holdings[{symbol, qty, avg_price, last_price}]."), 400
+    previous = load("broker.json")
     save("broker.json", snapshot)
     data = refresh(sync=True)
-    return jsonify(ok=True, synced=bool(data), positions=data and data["positions"])
+    return jsonify(ok=True, synced=bool(data), positions=data and data["positions"],
+                   previous_sync=previous and previous["as_of"])
 
 
 @app.get("/api/cron")
