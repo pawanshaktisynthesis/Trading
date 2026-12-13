@@ -3,6 +3,7 @@
 Runs on Vercel (Flask). The portfolio lives in a private Vercel Blob store; on your own machine,
 without a store, it falls back to files in .data/.
 """
+import hashlib
 import hmac
 import json
 import os
@@ -23,16 +24,20 @@ SESSION_DAYS = 30
 
 
 # ---------- storage ----------
-# Blob reads can lag a write by up to a minute. That is safe here: every run replays any trading
-# days the portfolio it read has not seen yet, so a stale read ends in the same portfolio.
 
 def load(name):
     if ON_BLOB:
         from vercel.blob import sync as blob
         try:
-            raw = blob.get_blob(name, access="private").body
+            url = blob.head_blob(name).url
         except blob.BlobNotFoundError:
             return None
+        # cache=0 reads from origin. The CDN copy can lag a write by a minute, which let a burst of
+        # wrong passwords slip past the lockout and could lose a budget change made just before a run.
+        r = requests.get(url, params={"cache": "0"}, timeout=20,
+                         headers={"Authorization": f"Bearer {os.environ['BLOB_READ_WRITE_TOKEN']}"})
+        r.raise_for_status()
+        raw = r.content
     elif "VERCEL" in os.environ:  # Vercel's own disk is wiped between requests: never keep a portfolio there
         raise RuntimeError(NO_STORE)
     else:
@@ -70,16 +75,19 @@ def authed():
 def login():
     if not PASSWORD:
         return jsonify(ok=True)
-    guard = load("auth.json") or {"fails": 0, "until": 0}
+    # counted per address, so a stranger hammering the login cannot lock the owner out
+    address = request.headers.get("x-real-ip") or request.remote_addr or "unknown"
+    key = f"fails-{hashlib.sha256(address.encode()).hexdigest()[:16]}.json"
+    guard = load(key) or {"fails": 0, "until": 0}
     if guard["until"] > time.time():
         return jsonify(error="Too many wrong attempts. Try again in 15 minutes."), 429
     given = str((request.get_json(silent=True) or {}).get("password", ""))
     if not hmac.compare_digest(given.encode(), PASSWORD.encode()):
         fails = guard["fails"] + 1
-        save("auth.json", {"fails": fails % 5, "until": time.time() + 900 if fails >= 5 else 0})
+        save(key, {"fails": fails % 5, "until": time.time() + 900 if fails >= 5 else 0})
         return jsonify(error="Wrong password."), 401
     if guard["fails"]:
-        save("auth.json", {"fails": 0, "until": 0})
+        save(key, {"fails": 0, "until": 0})
     expiry = int(time.time()) + SESSION_DAYS * 86400
     resp = jsonify(ok=True)
     resp.set_cookie("session", f"{expiry}.{_sign(expiry)}", max_age=SESSION_DAYS * 86400,

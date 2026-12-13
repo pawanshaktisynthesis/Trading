@@ -98,3 +98,12 @@ def test_upstox_snapshot_needs_the_secret_and_corrects_the_portfolio(client, mon
     assert all(o["symbol"] != "AAA" for o in state["orders"])   # no buy slip for a stock already held
     client.get("/api/cron", headers=auth)                       # a later daily run must not undo or redo the sync
     assert client.get("/api/state").json["cash"] == 40000 - 3 * 150.0
+
+
+def test_login_lock_is_per_address(client, monkeypatch):
+    monkeypatch.setattr(web, "PASSWORD", "open sesame")
+    attacker, owner = {"x-real-ip": "203.0.113.9"}, {"x-real-ip": "198.51.100.7"}
+    for _ in range(5):
+        client.post("/api/login", json={"password": "guess"}, headers=attacker)
+    assert client.post("/api/login", json={"password": "open sesame"}, headers=attacker).status_code == 429
+    assert client.post("/api/login", json={"password": "open sesame"}, headers=owner).status_code == 200

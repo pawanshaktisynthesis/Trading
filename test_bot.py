@@ -89,3 +89,14 @@ def test_adopting_broker_holdings_corrects_positions_and_cash():
     assert "ZZZ" not in st["positions"]                                    # not a stock the bot trades
     bot.adopt(st, {}, d, CFG)                                              # broker shows nothing held
     assert st["positions"] == {} and np.isclose(st["cash"], cash + 166 * 100)
+
+
+def test_bad_ticks_are_blanked_and_never_produce_a_stop_below_half_the_price():
+    idx = pd.bdate_range("2020-01-01", periods=6)
+    c = pd.DataFrame({"AAA": [100, 101, 1010, 102, 103, 50.0]}, index=idx)   # one 10x print, then a real halving
+    cleaned = bot.clean({"close": c, "open": c.copy()})
+    assert cleaned["close"]["AAA"].isna().tolist() == [False, False, True, True, False, True]
+    assert cleaned["open"]["AAA"].isna().tolist() == cleaned["close"]["AAA"].isna().tolist()
+    st = bot.new_state(100000)
+    bot.step(st, day("d1", 100, atr=40), CFG)   # ATR polluted by a bad tick: 3 x ATR is more than the price
+    assert st["orders"] == []

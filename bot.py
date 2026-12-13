@@ -50,6 +50,16 @@ def fetch(symbol):
     return None
 
 
+def clean(P):
+    """Blank any bar whose close moved more than 40% in a day: a bad tick or an unadjusted corporate action.
+
+    No bar is safer than a wrong one: a false 10x print would mark the portfolio up, drag the stop
+    above the real price and sell a good position the next morning.
+    """
+    bad = (P["close"] / P["close"].shift(1) - 1).abs() > 0.4
+    return {f: df.mask(bad) for f, df in P.items()}
+
+
 def load_market(symbols):
     nifty = fetch("^NSEI")
     if nifty is None:
@@ -62,7 +72,7 @@ def load_market(symbols):
         raise RuntimeError(f"Prices failed to download for {len(failed)} of {len(symbols)} stocks. Nothing was changed.")
     P = {f: pd.DataFrame({s: d[f] for s, d in frames.items()}).reindex(nifty.index)
          for f in ("open", "high", "low", "close", "volume")}
-    return P, nifty["close"], failed
+    return clean(P), nifty["close"], failed
 
 
 def indicators(P, nifty, cfg):
@@ -161,6 +171,8 @@ def plan_buys(st, day, cfg):
                 continue
             c = day["close"][sym]
             stop = np.floor((c - cfg["atr_stop_mult"] * day["atr"][sym]) * 20) / 20
+            if not stop > c / 2:  # a stop this far away means the price history is broken, not that the stock is volatile
+                continue
             qty = int(min(equity * cfg["risk_per_trade_pct"] / 100 / (c - stop),
                           equity / cfg["max_positions"] / c, cash / c))
             if qty < 1:  # one share costs more than this budget allows per position

@@ -209,7 +209,8 @@ function render() {
         : h("div", { class: "none" }, D.positions.length ? "No orders. Hold what you have and leave the stop-losses in place."
           : D.risk_on ? "No orders. Nothing qualifies at this budget today." : "No orders. The bot stays in cash while the market is below its 200-day average.")),
     D.cash < 0 ? h("div", { class: "alert" }, `The budget is now ${inr(-D.cash)} less than what is invested. Sell holdings worth about that much, or raise the budget back.`) : null,
-    D.budget < 25000 ? h("div", { class: "alert" }, `With ${inr(D.budget)}, the ₹16 demat charge on every sale and whole-share sizing eat most of the edge. In testing, budgets under ₹25,000 barely broke even.`) : null,
+    D.budget < 25000 ? h("div", { class: "alert" }, D.budget < 10000 ? `${inr(D.budget)} is too small for this strategy. In testing, ₹5,000 lost almost all of it and ₹10,000 made about 2% a year: the ₹16 demat charge per sale and whole-share sizing eat the returns.`
+      : `With ${inr(D.budget)}, the ₹16 demat charge on every sale and whole-share sizing eat part of the edge. In testing, ₹25,000 made about 13% a year and ₹10,000 about 2%.`) : null,
     h("div", { class: "strip" },
       h("div", null, h("span", null, "Portfolio value"), h("b", null, inr(D.equity))),
       h("div", null, h("span", null, "Cash"), h("b", null, inr(D.cash))),
