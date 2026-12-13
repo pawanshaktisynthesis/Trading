@@ -67,8 +67,11 @@ then lives in `.data/`). Tests: `pytest`.
 
 Each buy shows a likely range ("8 in 10 ended between ..."). It is the spread of what past trades under these
 rules did, scaled to the amount of that order. It is a base rate for the rule, not a prediction for the stock.
-No model here predicts an individual stock's return; time-series models such as TimesFM are too large for this
-app and have not been tested here.
+No model here predicts an individual stock's return. Google's TimesFM 2.5 was tested for that job (16,632
+forecasts of 20-day returns on Nifty 500 members, 48 dates from 2019 to 2026, zero-shot): its ranking of stocks
+had no relation to what happened (rank correlation +0.001) and it called the direction right 50.1% of the time,
+against 51.4% for always saying "up". Its 10-to-90% range held 79% of outcomes, no better than a plain
+volatility rule, so it was not added.
 
 ## Upstox
 
