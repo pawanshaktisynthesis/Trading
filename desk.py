@@ -5,7 +5,8 @@
   python desk.py macro                                         indices, volatility, crude, gold, the rupee and US yields
   python desk.py forecast TCS --days 20                        TimesFM's range for a stock (needs torch and timesfm)
 
-account.json is the Upstox snapshot: {"cash": 0, "holdings": [{"symbol", "qty", "avg_price"}]}. Keep it outside the repo.
+account.json is the Upstox snapshot: {"cash": 0, "holdings": [{"symbol", "qty", "avg_price"}], "sip": ["NTPC"]}.
+"sip" (optional) lists stocks bought on a monthly schedule: the momentum rules leave them alone. Keep the file outside the repo.
 Everything prints JSON. Nothing here places an order.
 """
 import argparse
@@ -40,13 +41,13 @@ def market():
     return cfg, listed, P, nifty, I, failed
 
 
-def brief(holdings, cash):
+def brief(holdings, cash, sip=()):
     """Run the tested rules on the real account: a verdict on each holding and the orders for the next open."""
     cfg, listed, P, nifty, I, failed = market()
     day = bot.day_at(P, I, len(P["close"]) - 1, dict(zip(listed["symbol"], listed["industry"])))
     st = bot.new_state(cash, day["date"])
     for h in holdings:  # the rules only judge stocks they rank; an ETF or a stock outside the index is the user's call
-        if day["close"].get(h["symbol"], np.nan) > 0:
+        if h["symbol"] not in sip and day["close"].get(h["symbol"], np.nan) > 0:
             st["positions"][h["symbol"]] = {"qty": int(h["qty"]), "entry": float(h["avg_price"]), "entry_date": None,
                                             "last": day["close"][h["symbol"]], "buy_fee": 0.0}
     bot.step(st, day, cfg)  # the same step the backtest takes: queue exits, then fill free slots
@@ -56,7 +57,8 @@ def brief(holdings, cash):
     for h in holdings:
         s, row = h["symbol"], {"symbol": h["symbol"], "qty": int(h["qty"]), "avg_price": float(h["avg_price"])}
         if s not in st["positions"]:
-            held.append(dict(row, verdict="Outside the rules: not a Nifty 500 stock the desk has prices for. Your call."))
+            held.append(dict(row, verdict="SIP holding: bought on a schedule, so the momentum rules do not judge it. Keep the instalments going." if s in sip
+                             else "Outside the rules: not a Nifty 500 stock the desk has prices for. Your call."))
             continue
         close, sma, rank = day["close"][s], day["sma200"][s], day["pct_rank"].get(s, np.nan)
         verdict = f"SELL at the next open: {selling[s]}" if s in selling else \
@@ -175,7 +177,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     if a.cmd == "brief":
         account = json.loads(Path(a.account).read_text()) if a.account else {"cash": 0, "holdings": []}
-        result = brief(account["holdings"], float(account["cash"] if a.cash is None else a.cash))
+        result = brief(account["holdings"], float(account["cash"] if a.cash is None else a.cash), account.get("sip", ()))
     else:
         result = macro() if a.cmd == "macro" else stock(a.symbols) if a.cmd == "stock" else forecast(a.symbols, a.days)
     print(json.dumps(result, indent=1, default=float, ensure_ascii=False))

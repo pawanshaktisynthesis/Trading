@@ -19,7 +19,9 @@ connector is read-only); the user places them in the Upstox app.
 
 The snapshot is `{"cash": <available_margin>, "holdings": [{"symbol", "qty", "avg_price"}]}` with
 `qty` = `quantity` + `t1_quantity` plus today's net delivery quantity from positions (product `D`). Write it to
-the scratchpad, never into the repo. `--cash` overrides the money to plan new buys with when the user names a
+the scratchpad, never into the repo. Add `"sip": [symbols]` for stocks the user buys on a monthly schedule (they
+say so in the conversation, and Upstox tags those orders `SIP-...` in the order book): the momentum rules then leave
+them alone instead of telling the user to sell a SIP stock that dips under its 200-day average. `--cash` overrides the money to plan new buys with when the user names a
 budget. If the funds call fails (it does outside market hours), use the cash the user states, else 0, and say so.
 
 TimesFM needs `pip install torch "timesfm @ git+https://github.com/google-research/timesfm"` once per
