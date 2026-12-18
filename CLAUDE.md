@@ -18,7 +18,7 @@ connector is read-only); the user places them in the Upstox app.
 | Strategy knowledge and what was tested | `PLAYBOOKS.md`, `README.md`, `backtest.json`, `intraday.json` |
 
 The snapshot is `{"cash": <available_margin>, "holdings": [{"symbol", "qty", "avg_price"}]}` with
-`qty` = `quantity` + `t1_quantity` plus today's net delivery quantity from positions (product `D`). Write it to
+`qty` = `quantity` (it already includes `t1_quantity`, shares bought in the last settlement day) plus today's net delivery quantity from `get-positions` (product `D`), which holdings do not show until the next day. Write it to
 the scratchpad, never into the repo. Add `"sip": [symbols]` for stocks the user buys on a monthly schedule (they
 say so in the conversation, and Upstox tags those orders `SIP-...` in the order book): the momentum rules then leave
 them alone instead of telling the user to sell a SIP stock that dips under its 200-day average. `--cash` overrides the money to plan new buys with when the user names a
